@@ -42,6 +42,29 @@ def checkpoint_signature(config):
     return trained
 
 
+def episode_result(info, completed, assisted_start):
+    """Distinguish a RAM star from a validated goal marker in frozen evaluations."""
+    dead = bool(info['dead'])
+    star = bool(info['complete']) and not dead
+    goal = bool(info.get('goal_reached')) and not dead
+    if star:
+        outcome = 'star'
+    elif goal:
+        outcome = 'goal_reached'
+    elif dead:
+        outcome = 'death'
+    else:
+        outcome = 'timeout' if completed else 'evaluation_budget_cut'
+    return {
+        'outcome': outcome,
+        'goal_reached': goal,
+        'full_start_goal_reached': goal and not assisted_start,
+        'assisted_goal_reached': goal and assisted_start,
+        'full_start_ram_star': star and not assisted_start,
+        'assisted_ram_star': star and assisted_start,
+    }
+
+
 def record_dqn(config_path, checkpoint, variation, seeds=(11, 23, 47), maximum_steps=300, stochastic=False,
                epsilon_override=None, assisted_start=False, anchor=None):
     if not seeds or maximum_steps < 1:
@@ -121,10 +144,8 @@ def record_dqn(config_path, checkpoint, variation, seeds=(11, 23, 47), maximum_s
                     completed = True
                     break
             record['episodes'].append({'seed': seed, 'decisions': step + 1,
-                'outcome': 'star' if info['complete'] else 'death' if info['dead'] else 'timeout' if completed else 'evaluation_budget_cut',
+                **episode_result(info, completed, assisted_start),
                 'start_kind': reset_info['start_kind'], 'anchor_id': reset_info['anchor_id'],
-                'full_start_ram_star': bool(info['complete'] and not info['dead']) and not assisted_start,
-                'assisted_ram_star': bool(info['complete'] and not info['dead']) and assisted_start,
                 'epsilon_random_decisions': random_decisions,
                 'opening_fraction': info['route_prefix_progress'],
                 'purple_coins_best': info.get('purple_coins_best'),

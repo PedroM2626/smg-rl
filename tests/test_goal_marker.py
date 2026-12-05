@@ -59,6 +59,28 @@ def test_reaching_the_marker_alive_and_grounded_ends_the_attempt_as_a_success_wi
     assert info['goal_reached'] is True and info['is_success'] is True and info['complete'] is False
 
 
+@pytest.mark.parametrize('assisted_start', [False, True])
+def test_frozen_evaluation_reports_gate_without_a_ram_star(assisted_start):
+    from smg_rl.dqn_video import episode_result
+
+    result = episode_result({'goal_reached': True, 'complete': False, 'dead': False},
+                            completed=True, assisted_start=assisted_start)
+    assert result['outcome'] == 'goal_reached'
+    assert result['full_start_goal_reached'] is not assisted_start
+    assert result['assisted_goal_reached'] is assisted_start
+    assert not result['full_start_ram_star'] and not result['assisted_ram_star']
+
+
+def test_frozen_evaluation_keeps_star_timeout_and_budget_cut_distinct():
+    from smg_rl.dqn_video import episode_result
+
+    assert episode_result({'complete': True, 'dead': False}, True, False)['full_start_ram_star']
+    info = {'complete': False, 'dead': False}
+    assert episode_result(info, True, False)['outcome'] == 'timeout'
+    assert episode_result(info, False, False)['outcome'] == 'evaluation_budget_cut'
+    assert episode_result({**info, 'dead': True}, True, False)['outcome'] == 'death'
+
+
 def test_the_marker_needs_the_ground_and_does_nothing_when_disabled(tmp_path):
     env, _ = make_env(tmp_path, walk, grounded=False)
     env.reset(options={'variation': 0})

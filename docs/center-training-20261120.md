@@ -78,3 +78,36 @@ and restart with each block.
   was raised and training resumed at block 63.
 - Nothing here counts imagined or synthetic data as a mission completion; the real-decision counter only grows with
   emulator decisions.
+
+## Follow-up on December 5, 2026
+
+The local block logs contain 52,820 attempts through block 148, including 1,074
+from the three crashed attempts at blocks 28, 32 and 33. No row recorded
+`goal_reached` or a RAM star. The last checkpoint contains 30,209,784 real
+decisions and the block ended with `owner_stop`.
+
+The highest logged route-prefix progress was 99.20% (block 82, worker 02,
+episode 9). The agent timed out after 1,378 decisions. Its closest alive,
+grounded sample was 774.6 world units from the marker, whose radius is 300.
+Route-prefix progress measures the ordered waypoints covered and is independent
+of whether the agent entered the marker.
+
+The retained end-of-block-82 policy was evaluated in Dolphin from slot 3 with
+frozen weights and at most 3,000 decisions per seed. The selected checkpoint came
+after the highest-progress training attempt. All four evaluation attempts ended
+in deaths, with zero gate arrivals and zero stars.
+
+| Evaluation | Seed | Decisions | Route prefix |
+| --- | ---: | ---: | ---: |
+| Greedy | 20261205 | 448 | 37.11% |
+| NoisyNet and sampled quantiles, epsilon 0 | 20261205 | 449 | 36.37% |
+| NoisyNet and sampled quantiles, epsilon 0 | 20261206 | 448 | 37.11% |
+| NoisyNet and sampled quantiles, epsilon 0 | 20261207 | 447 | 37.11% |
+
+The local manifests for these runs are in `eval-dqn-video-20261205-100901-548228`
+and `eval-dqn-video-20261205-101048-040858` under
+`runs/model-free/center-novelty-20261113/altBTR/`. The agent SHA-256 is
+`9e6c9e23601597448b5f23dbae95c206a3163ffa4870e92b1c0a9512fd8bb7d8`.
+The frozen evaluator now records gate arrivals as `goal_reached`, with separate
+flags for canonical and assisted starts. The RAM-star fields keep their original
+meaning. No optimizer updates or training decisions were added during this review.
