@@ -7,10 +7,21 @@ canonical start in the deterministic emulator, but it reproduces a 312-action
 sequence found by beam search and fails after one or two random actions, so it has
 not learned the stage in a general sense; no agent has learned the stage from
 scratch without demonstrations or anchors. The furthest from-scratch result is on
-The Center of the Universe: a median of about 91% of its route confirmed (best attempt
-95.6%) after 14.1 million decisions, no gate reached. Assisted
-starts, scripted searches, detector fixtures and imagined trajectories are reported
-separately and never counted as learned mission completions.
+The Center of the Universe: late-training medians of 96.45% of its route confirmed and a
+best single attempt of 99.20% (alive at the end) after 30.2 million decisions, no gate
+reached. Assisted starts, scripted searches, detector fixtures and imagined
+trajectories are reported separately and never counted as learned mission completions.
+
+## Best Center of the Universe attempt
+
+![Accelerated replay of the 99.20% route attempt](docs/assets/smg1/center-of-universe-99.20-route-6x.gif)
+
+The best from-scratch attempt covered 99.20% of the route in 1,378 decisions. It ended
+alive and grounded at 1 HP on the idle timeout; its closest alive, grounded sample was
+774.6 world units from the 300-unit gate. The GIF replays the recorded action trace at
+6x speed (the weights of that mid-block policy were not retained). Late-training medians
+sit at 96.45%, and no attempt reached the gate or a RAM star. Details:
+[Center training results](docs/center-training-20261120.md).
 
 ## Current status (November 14, 2026)
 
@@ -27,6 +38,11 @@ separately and never counted as learned mission completions.
   The median route rose through plateaus at about 47.5%, 60.8%, 71%, 79%, 84% and 91%; the best attempt reached
   95.63%, and no attempt has reached the gate. Temporary regressions of 100 to 300 attempts occur and recover without
   intervention. Per-block table: [Center training, blocks 26 to 62](docs/center-training-20261120.md).
+  **Update, December 5, 2026:** the chain reached block 148 (30,209,784 real decisions) and the owner stopped it.
+  Late-training medians held at 96.45% of the route, with a best single attempt of 99.20% (1,378 decisions, alive at
+  1 HP; closest grounded sample 774.6 units from the gate). No attempt recorded `goal_reached` or a RAM star. The
+  owner reviewed the plateau and accepted the route as traversed for this stage; no further training is planned here,
+  the gate is unchanged and nothing is training.
 - **Sweet Sweet Galaxy gate (met, with limits).** The checkpoint after S5r block 29
   reaches the RAM star from the canonical start in 311 decisions in frozen greedy
   evaluation (`record-dqn`, epsilon 0, three runs that are identical because the

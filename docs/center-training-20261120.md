@@ -168,3 +168,32 @@ There is no gate arrival and no star.
 The 161 non-death full-start attempts rank as 99.20%, then this 95.74%, then two at
 89.59%, then 83.26%. The 98.83% attempt gets closer to the marker (1,176.0 units) but
 dies by walking off the edge, as documented above.
+
+## The 89.59% replay (December 5, 2026)
+
+For comparison, the next surviving attempts are two at 89.59% in block
+`dqn-20261125-152512-166548` (workers 01 and 03, episode 34). The worker 01 trace
+replays exactly from the canonical start (0.0 maximum position deviation and the same
+timeout). It ends alive and grounded at 1 HP, 6,963.9 units from the marker; its closest
+alive, grounded sample was 6,559.2 units. This is well before the final section.
+
+- Run: `runs/model-free/center-novelty-20261113/altBTR/replay-center-attempt-20261205-222515-783483`
+- Video: `policy.mp4`, 1,174x660, 9,079 frames, 5 min 03 s, silent 1x game time
+- Deliverable copy: `.local/deliverables/center-of-universe-89.59-survivor-replay.mp4`
+  (SHA-256 `215a7732ed9574ef489fbd4c71328f5d7694012354eb121175370f5c0266b031a`)
+
+## Owner decision and final record (December 5, 2026)
+
+The owner reviewed the 96.45% late-training plateau and accepted it as evidence that
+the agent already traverses the stage route, so no further training is planned on this
+stage. The chain stays stopped at 30,209,784 real decisions (block 148, `owner_stop`).
+The decision does not change the success gate: no attempt reached the 300-unit end
+marker or a RAM star, and the plateau remains a route-prefix result rather than a
+completion.
+
+The reference recording is the 6x accelerated GIF in the README
+(`docs/assets/smg1/center-of-universe-99.20-route-6x.gif`), generated from
+`runs/model-free/center-novelty-20261113/altBTR/replay-center-attempt-20261205-212544-049774`.
+The full-speed copy is `.local/deliverables/center-of-universe-99.20-block82-replay.mp4`.
+Replays reproduce recorded policy actions; they are not new rollouts and add no training
+decisions.
