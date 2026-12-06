@@ -150,3 +150,21 @@ fresh-visit-count reason as above.
   (SHA-256 `ea1dd9abe72f8e1ecf1202afcfc470859a3c04144fcf58b741e50aa85f0b6522`)
 
 The subsequent logged attempts stay below it: 98.75% twice, then 98.36% and 98.33%.
+
+## Best attempt without a death (December 5, 2026)
+
+The highest non-death attempt other than the 99.20% run was 95.74% (attempt 47177,
+block `dqn-20261126-113120-390431`, worker 02, episode 53, 1,461 decisions). Its recorded
+actions replay exactly from the canonical start (0.0 maximum position deviation and the
+same timeout). The agent ends alive and grounded at 1 HP on the same idle timeout,
+1,438.1 units from the marker; its closest alive, grounded sample was 1,242.4 units.
+There is no gate arrival and no star.
+
+- Run: `runs/model-free/center-novelty-20261113/altBTR/replay-center-attempt-20261205-220943-058159`
+- Video: `policy.mp4`, 1,174x660, 8,767 frames, 4 min 52 s, silent 1x game time
+- Deliverable copy: `.local/deliverables/center-of-universe-95.74-survivor-replay.mp4`
+  (SHA-256 `8d8da49ce33020e5e85cbfa25e01e00ffe2d0bfe0e69fcdcf072f84cb14ae2ec`)
+
+The 161 non-death full-start attempts rank as 99.20%, then this 95.74%, then two at
+89.59%, then 83.26%. The 98.83% attempt gets closer to the marker (1,176.0 units) but
+dies by walking off the edge, as documented above.
