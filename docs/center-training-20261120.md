@@ -133,3 +133,20 @@ prefix (block 143, three seeds, 100% geometric projection, all deaths), so the 9
 trajectory is reproducible from the recorded action trace but not by reloading the
 mid-block-82 weights, which were not retained. A replay is not a new policy rollout and
 does not count as a mission completion.
+
+## Best attempt after the 99.20% run (December 5, 2026)
+
+The next-highest logged attempt was 98.83% (attempt 48825, block
+`dqn-20261127-033541-765696`, worker 02, episode 5, 1,165 decisions). Its recorded
+actions replay exactly from the canonical start (0.0 maximum position deviation and the
+same death). The closest alive, grounded sample was 1,176.0 units from the marker (radius
+300); the agent then walked off the edge and died, ending the episode without a gate
+arrival. The replay reward differs only in the position-novelty columns, for the same
+fresh-visit-count reason as above.
+
+- Run: `runs/model-free/center-novelty-20261113/altBTR/replay-center-attempt-20261205-215025-167294`
+- Video: `policy.mp4`, 1,174x660, 6,991 frames, 3 min 53 s, silent 1x game time
+- Deliverable copy: `.local/deliverables/center-of-universe-98.83-best-after-99.20-replay.mp4`
+  (SHA-256 `ea1dd9abe72f8e1ecf1202afcfc470859a3c04144fcf58b741e50aa85f0b6522`)
+
+The subsequent logged attempts stay below it: 98.75% twice, then 98.36% and 98.33%.
