@@ -23,6 +23,16 @@ alive and grounded at 1 HP on the idle timeout; its closest alive, grounded samp
 sit at 96.45%, and no attempt reached the gate or a RAM star. Details:
 [Center training results](docs/center-training-20261120.md).
 
+The best retained checkpoint (block 143, `dqn-20261127-074334-195914`, 28,476,180 real
+decisions, 96.45% frozen greedy with three seeds and all deaths) and the exact 99.20%
+action trace with its full-speed replay video are published in the
+[`center-agent-v1` release](https://github.com/PedroM2626/smg-rl/releases/tag/center-agent-v1).
+The release contains the weights and manifest for frozen evaluation, not the 3.4 GB
+replay buffer, and the notes record that the 99.20% weights themselves were not retained.
+The step counts, active training time and reference machine for the first 95%, the
+96.45% plateau and the 99.20% attempt are in the
+[training timeline](docs/center-training-20261120.md#training-timeline-to-95-96-and-99-december-6-2026).
+
 ## Current status (November 14, 2026)
 
 - **Center of the Universe, from scratch (one seed per arm, no demonstration, no anchor, no curriculum; no attempt
@@ -237,7 +247,10 @@ Compatibility limits:
 
 Use Windows, 64-bit Python 3.11 or 3.12, an NVIDIA GPU for training, and your own
 game images in `data/`. The tested environment used Python 3.11 and Torch
-2.14.1+cu126. The lock file records exact packages and an extra CUDA index.
+2.14.1+cu126. The Center run used an Acer Predator PHN16-72 (Intel Core i9-14900HX,
+24 cores and 32 threads, 32 GB RAM, NVIDIA GeForce RTX 4070 Laptop with 8 GB, Windows 11
+build 26300, about 1 TB of disk), Python 3.11.9 and Torch 2.14.1+cu126 with four native
+Dolphin workers. The lock file records exact packages and an extra CUDA index.
 
 ```powershell
 py -3.11 -m venv .venv
@@ -273,7 +286,9 @@ Configuration files are complete profiles, not overlays. If your paths differ
 ```
 
 A checkpoint must match its game, model, action, reward and replay signatures.
-Trained checkpoints are local and not distributed. The [CLI reference](docs/cli.md)
+Trained checkpoints are local and not distributed, except the Center of the Universe
+agent in the [`center-agent-v1` release](https://github.com/PedroM2626/smg-rl/releases/tag/center-agent-v1)
+(weights and manifest only; the replay buffer is not included). The [CLI reference](docs/cli.md)
 documents commands and their side effects, and the
 [training guide](docs/training.md) covers longer runs. To record a human
 demonstration, see the [human recording guide](docs/human-recording.md).

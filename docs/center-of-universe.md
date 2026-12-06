@@ -77,7 +77,10 @@ run took about 1,185).
 
 **Final check.** As for Sweet Sweet: the frozen greedy policy from the canonical slot 3 start, with no anchors and no
 scripted action, reaches the gate event. One run proves little and the Sweet Sweet gate was listed with that
-limitation, so the pass rule should say how many repeated runs count.
+limitation, so the pass rule should say how many repeated runs count. The best retained policy and the recorded
+99.20% attempt are published in the
+[`center-agent-v1` release](https://github.com/PedroM2626/smg-rl/releases/tag/center-agent-v1); the release notes state
+that no attempt reached the gate.
 
 **Anchors.** `scripts/prepare_anchor_bank.py --goal-candidate` replayed the recording again and published 8 validated anchors (of 9 candidates; one failed the idle check) under `.local/center-anchors-20261110`, used by [`config/center-bbf-anchors-20261110.yaml`](../config/center-bbf-anchors-20261110.yaml) (uniform anchors plus 25 percent canonical starts). The bank is a set of spawn points, never a demonstration, and the final gate is always measured from the canonical start.
 

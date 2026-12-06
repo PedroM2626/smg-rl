@@ -182,6 +182,50 @@ alive, grounded sample was 6,559.2 units. This is well before the final section.
 - Deliverable copy: `.local/deliverables/center-of-universe-89.59-survivor-replay.mp4`
   (SHA-256 `215a7732ed9574ef489fbd4c71328f5d7694012354eb121175370f5c0266b031a`)
 
+## Training timeline to 95%, 96% and 99% (December 6, 2026)
+
+The numbers below come from each block's `attempts.jsonl` and `status.json` and from the
+`time` column of the worker episode CSVs. A step is one real decision (12 emulated
+frames); the optimizer updates once every four decisions. "Active" time is the sum of the
+block `elapsed_seconds` values (two-hour blocks, so it excludes idle gaps between
+blocks); "calendar" time runs from the chain start on November 13, 2026 at 12:25 local
+(UTC-3). All times are local (UTC-3).
+
+| Milestone | Local date and time | Real decisions | Optimizer updates | Active time | Calendar days |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First >= 95% (95.6297%, attempt 29920, death) | Nov 20, 12:09 | 13,358,700 | 3,339,103 | 115.9 h (4.8 d) | 7.0 |
+| First >= 96% (96.5415%, attempt 31189, death) | Nov 21, 01:58 | 14,382,992 | 3,595,171 | 124.3 h (5.2 d) | 7.6 |
+| Exact plateau value 96.4498% (attempt 31473, death) | Nov 21, 04:33 | 14,654,808 | 3,663,124 | 126.9 h (5.3 d) | 7.7 |
+| First block median at 96.45% (`dqn-20261121-205543-575779`) | Nov 21, 20:55 | 15,785,072 at block start | - | 137.2 h (5.7 d) | 8.4 |
+| First >= 98% (98.0983%, attempt 32852, death) | Nov 21, 22:18 | 15,921,560 | 3,979,805 | 138.6 h (5.8 d) | 8.4 |
+| First >= 99% (99.1982%, attempt 35972, alive timeout) | Nov 23, 01:33 | 17,746,504 | 4,436,031 | 157.8 h (6.6 d) | 9.6 |
+| Sustained 96.45% median (`dqn-20261126-133208-268923`) | Nov 26, 13:32 | 26,228,640 at block start | - | 241.4 h (10.1 d) | 13.0 |
+
+The first 95% attempt was a tail event: its block had a median of 90.28% and a maximum
+of 95.63%. The first 96% attempt already passed the value that later became the median
+barrier, and the exact 96.4498% appeared two and a half hours later. The median first
+reached 96.45% on November 21 at 20:55, but it oscillated between 37% and 96% for two
+days; it became routine on November 26 at 13:32, when six consecutive blocks held the
+96.45% median. The chain ended after 148 blocks and 53,020 full-start attempts with
+30,209,784 real decisions, 277.05 active hours (about 11.5 days) and 19.1 calendar days.
+
+### Reference machine
+
+| Component | Value |
+| --- | --- |
+| Laptop | Acer Predator PHN16-72 |
+| CPU | Intel Core i9-14900HX, 24 cores and 32 threads, 2.2 GHz base |
+| RAM | 32 GB (34,049,417,216 bytes) |
+| GPU | NVIDIA GeForce RTX 4070 Laptop, 8 GB VRAM, driver 556.29 |
+| OS | Windows 11 Home Single Language, build 26300 |
+| Disk | 1,023,008,567,296 bytes on C: (about 953 GiB), 40.5 GiB free on December 6, 2026 |
+| Python | 3.11.9 |
+| PyTorch | 2.14.1+cu126, CUDA 12.6 |
+| Emulator | patched Dolphin 2609a native build, four native workers |
+
+The run averaged about 109,000 decisions per active hour (about 30 per second); the
+99.20% block reported 22.2 decisions per second in its own `status.json`.
+
 ## Owner decision and final record (December 5, 2026)
 
 The owner reviewed the 96.45% late-training plateau and accepted it as evidence that
@@ -197,3 +241,14 @@ The reference recording is the 6x accelerated GIF in the README
 The full-speed copy is `.local/deliverables/center-of-universe-99.20-block82-replay.mp4`.
 Replays reproduce recorded policy actions; they are not new rollouts and add no training
 decisions.
+
+## Retained checkpoint release (December 5, 2026)
+
+The best retained checkpoint (block 143, `dqn-20261127-074334-195914`, 28,476,180 real
+decisions; 96.45% frozen greedy with seeds 11, 23 and 47, all deaths) is published with
+the exact 99.20% action trace and its full-speed replay video in the
+[`center-agent-v1` release](https://github.com/PedroM2626/smg-rl/releases/tag/center-agent-v1).
+The release contains `agent.pt` and `manifest.json` for frozen evaluation but not the
+3.4 GB replay buffer, so training cannot be resumed from it. The exact 99.20% weights
+were not retained; the release includes the trace and documents that limit instead of
+presenting a re-created policy as the original run.
