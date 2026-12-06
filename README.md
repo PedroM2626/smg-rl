@@ -252,6 +252,8 @@ Configuration files are complete profiles, not overlays. If your paths differ
 .\.venv\Scripts\python.exe -m smg_rl.cli --config config/center-altbtr-novelty-20261113.yaml record-dqn <checkpoint-dir> --seeds 11 --max-steps 500
 # Assisted frozen evaluation from a verified anchor.
 .\.venv\Scripts\python.exe -m smg_rl.cli --config config/anchor-diagnostic-s5d-20261103.yaml record-dqn <checkpoint-dir> --assisted-start --anchor human-waypoint-23.state
+# Canonical-start replay of a recorded worker episode action trace (no weights, no learning).
+.\.venv\Scripts\python.exe scripts/replay_center_attempt.py --episode-csv <worker-episode.csv>
 ```
 
 A checkpoint must match its game, model, action, reward and replay signatures.

@@ -111,3 +111,25 @@ and `eval-dqn-video-20261205-101048-040858` under
 The frozen evaluator now records gate arrivals as `goal_reached`, with separate
 flags for canonical and assisted starts. The RAM-star fields keep their original
 meaning. No optimizer updates or training decisions were added during this review.
+
+## Recorded replay of the 99.20% attempt (December 5, 2026)
+
+The full action trace of the 99.20% attempt survived in the worker episode log, so
+`scripts/replay_center_attempt.py` re-applies its 1,378 recorded actions from the
+canonical slot 3 start through the same motor profile and native backend. The replay
+reproduced the attempt exactly: 0.0 maximum position deviation over all decisions, the
+same health, scene frame and route prefix (99.1982%), and the same idle timeout. It ends
+alive and grounded at 1 HP, 1,057.2 units from the 300-unit marker. Every row matches the
+source except wall-clock time and the position-novelty reward, which differs because a
+new worker starts with fresh visit counts.
+
+- Run: `runs/model-free/center-novelty-20261113/altBTR/replay-center-attempt-20261205-212544-049774`
+- Video: `policy.mp4`, 1,174x660, 8,269 frames, 4 min 36 s, silent 1x game time
+- Deliverable copy: `.local/deliverables/center-of-universe-99.20-block82-replay.mp4`
+  (SHA-256 `823f87a0e315b323c47bb55eec959945b32896a75508231b2e9bf80a5ad10ea5`)
+
+The best frozen checkpoint evaluation retained in this run reached 96.45% of the route
+prefix (block 143, three seeds, 100% geometric projection, all deaths), so the 99.20%
+trajectory is reproducible from the recorded action trace but not by reloading the
+mid-block-82 weights, which were not retained. A replay is not a new policy rollout and
+does not count as a mission completion.
