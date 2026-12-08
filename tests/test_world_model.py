@@ -338,6 +338,7 @@ def test_online_workflow_counts_only_real_decisions_and_resumes_with_mock_enviro
     from smg_rl.world_training import train_world_model
 
     config = configuration(tmp_path)
+    config["training"]["device"] = "cpu"  # a mock environment and tiny model; no GPU needed
     config["parallel"]["workers"] = 2
     config["world_model"].update(deterministic_size=16, stochastic_size=4, embedding_size=8,
                                   hidden_size=16, channels=4, collect_vector_steps=1, checkpoint_steps=2)
@@ -378,6 +379,7 @@ def test_online_workflow_stops_at_the_wall_clock_budget_and_validates_it(tmp_pat
     from smg_rl.world_training import train_world_model
 
     config = configuration(tmp_path)
+    config["training"]["device"] = "cpu"  # a mock environment and tiny model; no GPU needed
     config["parallel"]["workers"] = 2
     config["world_model"].update(deterministic_size=16, stochastic_size=4, embedding_size=8,
                                   hidden_size=16, channels=4, collect_vector_steps=1, checkpoint_steps=1000)
