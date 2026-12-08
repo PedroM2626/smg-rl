@@ -1,5 +1,19 @@
 # Command-line reference
 
+The latest training line passes its profile explicitly
+(`config/center-altbtr-novelty-20261113.yaml`; see the
+[Center results](center-training-20261120.md)). A `train-dqn` or
+`train-official-btr` run stops and saves when a file named `STOP` is created in its
+run directory.
+
+```powershell
+# Two-hour block resumed from a model-free checkpoint directory that still has its replay.
+.venv\Scripts\python.exe -m smg_rl.cli --config config/center-altbtr-novelty-20261113.yaml train-dqn --steps 1000000 --max-seconds 7200 --resume runs/EXAMPLE/checkpoint-final
+
+# Re-apply a recorded worker action trace from the canonical start; no weights and no learning.
+.venv\Scripts\python.exe scripts/replay_center_attempt.py --episode-csv EXAMPLE.csv
+```
+
 The CLI default is `config/impala-iqn-smg2.yaml`. The earlier six-hour
 [IQN/IMPALA protocol](simple-reward-impala.md) is closed. The later SMG1
 four-hour allocation failed and is also closed; see [current evidence](current-status.md).
@@ -74,8 +88,9 @@ Example paths containing `EXAMPLE` below must be replaced with real local paths.
 | `train [--attach] [--steps N] [--rollout-steps N] [--resume ZIP]` | Single visible desktop recurrent PPO learner. Requires training enabled. |
 | `train-parallel [--workers N] [--steps N] [--resume ZIP]` | One hidden vectorized learner attempt; no automatic restart. Requires a `parallel` section and training enabled. |
 | `train-supervised [--workers N] [--steps N] [--resume ZIP]` | Manage hidden learner attempts with paired-checkpoint recovery, timeout, retry backoff, and a fixed overall target. |
-| `train-dqn [--steps N] [--resume DIRECTORY]` | Finite Rainbow/IQN real-pixel training with prioritized frame replay and TensorBoard. Workers are explicit in the profile. No world model. |
-| `record-dqn DIRECTORY [--variation N] [--seeds 11 23 47] [--max-steps 300]` | Frozen canonical-start Q-policy video; actual grayscale input, raw expected Q returns and applied controls. No optimizer calls. |
+| `train-dqn [--steps N] [--max-seconds S] [--deadline-utc TIME] [--resume DIRECTORY]` | Finite Rainbow/IQN real-pixel training with prioritized frame replay and TensorBoard. Workers are explicit in the profile. No world model. |
+| `train-official-btr [--steps N] [--max-seconds S]` | Finite training of the vendored official BTR agent; saves weights. It has no resume argument. |
+| `record-dqn DIRECTORY [--variation N] [--seeds 11 23 47] [--max-steps 300] [--stochastic] [--evaluation-epsilon E] [--assisted-start] [--anchor FILE]` | Frozen Q-policy video from the canonical start; actual grayscale input, raw expected Q returns and applied controls. `--assisted-start` and `--anchor` start from a curriculum anchor and are not full-start evidence. No optimizer calls. |
 | `status [RUN]` | Read the latest parallel attempt in the configured runs root, or the explicit attempt; includes owning supervisor state. |
 | `stop [RUN]` | Request graceful stop of that parallel attempt and its supervisor, when present. |
 | `evaluate [--attach] ZIP [--episodes N]` | Visible desktop deterministic evaluation, intrinsic reward/curiosity updates disabled; default 5 episodes per configured variation. |

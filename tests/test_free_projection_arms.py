@@ -22,6 +22,10 @@ def test_every_arm_has_the_btr_free_reward_and_builds_its_environment(name, tmp_
     assert {k: v for k, v in config['regional_reward'].items() if k != 'gamma_per_frame'} == expected
     assert 'demonstration' not in config and config['training']['seed'] == reference['training']['seed']
     assert config['parallel'] == reference['parallel']
+    # Curriculum arms verify their anchor bank against the local emulator build, which a
+    # clean checkout does not have.
+    if config.get('curriculum', {}).get('enabled') and not Path(config['paths']['dolphin']).exists():
+        pytest.skip('The local emulator build and anchor bank are not present.')
     env = GalaxyEnv(config, backend=None, run_dir=tmp_path, memory=object(), intrinsic=False)
     assert env.route.schema == 6 and env.potential.scale == pytest.approx(27.8)
 

@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -179,8 +180,11 @@ def test_the_luigi_configs_load_and_pin_the_owner_hash():
     assert config['rewards']['completion'] == 50.0 and config['rewards']['death'] == 0.0
     variation = config['variations'][0]
     assert variation['start_state'] == 'data/luigi-coins/SB4E01.s02'
-    assert variation['start_state_sha256'] == json.loads(
-        open('.local/luigi-coins/original-hashes.json').read()).get('SB4E01.s02', variation['start_state_sha256'])
+    # The owner's recorded hashes are local; a clean checkout has only the pinned value.
+    recorded = Path('.local/luigi-coins/original-hashes.json')
+    if recorded.exists():
+        pinned = variation['start_state_sha256']
+        assert pinned == json.loads(recorded.read_text(encoding='utf-8')).get('SB4E01.s02', pinned)
     assert config['dqn']['algorithm'] == 'iqn' and config['game']['signals']['purple_coins']['address'] == 0x80A75D08
 
 

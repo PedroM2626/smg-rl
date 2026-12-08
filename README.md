@@ -7,9 +7,9 @@ canonical start in the deterministic emulator, but it reproduces a 312-action
 sequence found by beam search and fails after one or two random actions, so it has
 not learned the stage in a general sense; no agent has learned the stage from
 scratch without demonstrations or anchors. The furthest from-scratch result is on
-The Center of the Universe: late-training medians of 96.45% of its route confirmed and a
-best single attempt of 99.20% (alive at the end) after 30.2 million decisions, no gate
-reached. Assisted starts, scripted searches, detector fixtures and imagined
+The Center of the Universe: block medians that held at 96.45% of its route (the last
+blocks regressed) and a best single attempt of 99.20% (alive at the end), within 30.2
+million decisions of training, no gate reached. Assisted starts, scripted searches, detector fixtures and imagined
 trajectories are reported separately and never counted as learned mission completions.
 
 ## Best Center of the Universe attempt
@@ -19,12 +19,14 @@ trajectories are reported separately and never counted as learned mission comple
 The best from-scratch attempt covered 99.20% of the route in 1,378 decisions. It ended
 alive and grounded at 1 HP on the idle timeout; its closest alive, grounded sample was
 774.6 world units from the 300-unit gate. The GIF replays the recorded action trace at
-6x speed (the weights of that mid-block policy were not retained). Late-training medians
-sit at 96.45%, and no attempt reached the gate or a RAM star. Details:
+6x speed (the weights of that mid-block policy were not retained). Block medians held at
+96.45% up to block 141; blocks 142 to 148 fell to between 61.92% and 89.59%. No attempt
+reached the gate or a RAM star. Details:
 [Center training results](docs/center-training-20261120.md).
 
-The best retained checkpoint (block 143, `dqn-20261127-074334-195914`, 28,476,180 real
-decisions, 96.45% frozen greedy with three seeds and all deaths) and the exact 99.20%
+The best retained checkpoint (block 139, `dqn-20261127-074334-195914`, 28,476,180 real
+decisions, 96.45% frozen greedy with three seeds and all deaths; the release asset is
+named `block143` after its position among the run folders) and the exact 99.20%
 action trace with its full-speed replay video are published in the
 [`center-agent-v1` release](https://github.com/PedroM2626/smg-rl/releases/tag/center-agent-v1).
 The release contains the weights and manifest for frozen evaluation, not the 3.4 GB
@@ -33,26 +35,20 @@ The step counts, active training time and reference machine for the first 95%, t
 96.45% plateau and the 99.20% attempt are in the
 [training timeline](docs/center-training-20261120.md#training-timeline-to-95-96-and-99-december-6-2026).
 
-## Current status (November 14, 2026)
+## Current status (December 8, 2026)
+
+Nothing is training. The Center of the Universe is closed by the owner's decision; no other stage has been
+started since.
 
 - **Center of the Universe, from scratch (one seed per arm, no demonstration, no anchor, no curriculum; no attempt
-  reached the end-location gate).** The alternative BTR learner with a reward of 0.1 per confirmed route segment (273
-  segments) and 50 for the gate froze at 3.24% of the route for four blocks (1.1 million decisions): the policy jumped
-  in place on one platform and its action values were flat. Adding a position-novelty bonus (0.02 per new cell per
-  attempt) broke the freeze: the median confirmed route rose through successive plateaus to about 26% in 2,570,500
-  decisions (10 blocks of two hours, four workers), best single attempt 32.1%, typical best about 27%. The frozen greedy
-  policy of the last checkpoint crosses a molten planetoid on small platforms and dies there after 359 decisions at
-  26.3% of the route. The chain was stopped by the owner after block 10; nothing is training. Details, per-block
-  tables and limits: [Center training results](docs/center-training-20261114.md).
-  **Update, November 20, 2026:** the novelty arm was resumed and continued to block 62 (14,139,056 real decisions).
-  The median route rose through plateaus at about 47.5%, 60.8%, 71%, 79%, 84% and 91%; the best attempt reached
-  95.63%, and no attempt has reached the gate. Temporary regressions of 100 to 300 attempts occur and recover without
-  intervention. Per-block table: [Center training, blocks 26 to 62](docs/center-training-20261120.md).
-  **Update, December 5, 2026:** the chain reached block 148 (30,209,784 real decisions) and the owner stopped it.
-  Late-training medians held at 96.45% of the route, with a best single attempt of 99.20% (1,378 decisions, alive at
-  1 HP; closest grounded sample 774.6 units from the gate). No attempt recorded `goal_reached` or a RAM star. The
-  owner reviewed the plateau and accepted the route as traversed for this stage; no further training is planned here,
-  the gate is unchanged and nothing is training.
+  reached the end-location gate).** The alternative BTR learner with the route reward alone froze at 3.24% of the
+  route (4 blocks, 1.1 million decisions). Adding a position-novelty bonus (0.02 per new cell per attempt) broke the
+  freeze: over 148 two-hour blocks (30,209,784 real decisions, about 277 active hours, four workers) the median route
+  rose through successive plateaus to 96.45%, with temporary and some multi-day regressions of unestablished cause.
+  The best attempt reached 99.20% (1,378 decisions, alive at 1 HP, closest grounded sample 774.6 units from the
+  300-unit gate). The last blocks (142 to 148) were again below the plateau. The owner reviewed the 96.45% plateau
+  and accepted the route as traversed for this stage; the success gate is unchanged. Details:
+  [first arms](docs/center-training-20261114.md), [blocks 26 to 148](docs/center-training-20261120.md).
 - **Sweet Sweet Galaxy gate (met, with limits).** The checkpoint after S5r block 29
   reaches the RAM star from the canonical start in 311 decisions in frozen greedy
   evaluation (`record-dqn`, epsilon 0, three runs that are identical because the
@@ -100,7 +96,9 @@ The step counts, active training time and reference machine for the first 95%, t
   position novelty, BBF-lite and the official BTR with novelty, and a Dreamer-style world-model arm; Go-Explore,
   evolutionary search and a self-built curriculum are still missing). See
   [the plan](docs/benchmark-6h-plan.md).
-- **Not done yet:** a from-scratch agent that reaches a gate or star from the canonical start, a replicated benchmark
+- **Not done yet:** an explanation of the Center regressions, a Twisty Trials training (the Double Time configs have
+  no position novelty yet and Spinning has no projection route or from-start config), a from-scratch agent that
+  reaches a gate or star from the canonical start, a replicated benchmark
   (the current one has one seed and one hour per arm), a long training on Sweet Sweet, Double Time or the Luigi
   mission with the single learner, Spinning, GA and ES arms, Go-Explore, a native progress variable (a scan of the
   Sweet Sweet replay found none).
@@ -150,7 +148,8 @@ own dates.
 | Galaxy 1, `RMGE01` | Luigi's Purple Coins, Toy Time Galaxy (zero-shot evaluation only) | `RMGE01.s01` | `RMGE01.s02` |
 
 The Center of the Universe is trained with its own configs
-([guide](docs/center-of-universe.md), [results](docs/center-training-20261114.md)); its slot 4 is a location, not a
+([guide](docs/center-of-universe.md), [first results](docs/center-training-20261114.md),
+[final results](docs/center-training-20261120.md)); its slot 4 is a location, not a
 completed state. The Luigi missions are described in [docs/luigi-purple-coins.md](docs/luigi-purple-coins.md). The
 near-star states validate the completion detector and do not establish learned success. See
 [asset names and roles](data/README.md).
@@ -276,7 +275,7 @@ Configuration files are complete profiles, not overlays. If your paths differ
 .\.venv\Scripts\python.exe -m smg_rl.cli --config config/anchor-diagnostic-s5d-20261103.yaml train-dqn --steps 999996 --max-seconds 3600
 # Frozen greedy evaluation from the canonical start, no learning.
 .\.venv\Scripts\python.exe -m smg_rl.cli --config config/anchor-diagnostic-s5d-20261103.yaml record-dqn <checkpoint-dir> --seeds 1 2 3
-# The Center of the Universe arm that reached 26% of the route: a two-hour block resumed from a checkpoint, and a video.
+# The Center of the Universe position-novelty arm: a two-hour block resumed from a checkpoint, and a video.
 .\.venv\Scripts\python.exe -m smg_rl.cli --config config/center-altbtr-novelty-20261113.yaml train-dqn --steps 1000000 --max-seconds 7200 --resume <checkpoint-dir>
 .\.venv\Scripts\python.exe -m smg_rl.cli --config config/center-altbtr-novelty-20261113.yaml record-dqn <checkpoint-dir> --seeds 11 --max-steps 500
 # Assisted frozen evaluation from a verified anchor.
@@ -315,7 +314,7 @@ negative results and comparison limits.
 ## Documentation, tests and license
 
 - [Documentation index](docs/README.md) and [exploration study](docs/exploration-study.md) and [related projects](docs/related-projects.md)
-- [Center training results](docs/center-training-20261114.md), [Luigi's Purple Coins](docs/luigi-purple-coins.md), [Training guide](docs/training.md), [CLI](docs/cli.md) and [reproducibility](docs/reproducibility.md)
+- [Center training results](docs/center-training-20261120.md) ([first arms](docs/center-training-20261114.md)), [Luigi's Purple Coins](docs/luigi-purple-coins.md), [Training guide](docs/training.md), [CLI](docs/cli.md) and [reproducibility](docs/reproducibility.md)
 - [World model](docs/world-model.md) and [experiment protocol](docs/experiments.md)
 
 ```powershell
@@ -323,7 +322,10 @@ negative results and comparison limits.
 .\.venv\Scripts\python.exe -m ruff check .
 ```
 
-Portable tests do not boot Dolphin or prove that a policy solved a mission.
+Portable tests do not boot Dolphin or prove that a policy solved a mission. Tests that
+need local assets (anchor banks, the emulator build) are skipped in a clean checkout.
+Ruff does not lint the vendored sources under `third_party/`. GitHub Actions runs both
+commands on Windows ([workflow](.github/workflows/windows-tests.yml)).
 Original project material uses the [MIT license](LICENSE). Games, Dolphin and
 dependencies have separate rights, as described in
 [third-party notices](THIRD_PARTY_NOTICES.md).

@@ -145,7 +145,7 @@ changes is not an independent seed. No converged solution is claimed.
 | Profile copy failure / either | Close the source Dolphin process before copying and inspect the owned-profile marker; preserve the original profile. |
 | Wrong learner selected by status/stop | Select the game configuration explicitly and, if needed, pass its `parallel-*` attempt directory. |
 | Repeated supervised attempts with no progress | Inspect `attempt-*.stderr.log`, validate assets/configuration, and stop the owning supervisor while fixing the cause. |
-| Workflow publishing rejected | Keep the template in `ci/` until a publishing credential has workflow permission. |
+| Workflow publishing rejected | Changes under `.github/workflows/` need a publishing credential with the `workflow` scope. |
 
 ## Mathematical specification and research protocol
 

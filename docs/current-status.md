@@ -1,5 +1,29 @@
 # Current evidence and next experiments
 
+## Status on December 8, 2026
+
+Nothing is training. The dated sections after this one are a historical snapshot
+of the October 2026 IQN line and are superseded as a description of the present.
+
+| Line | Established result | Report |
+| --- | --- | --- |
+| Sweet Sweet, backward human-anchor curriculum with demonstrations | A frozen greedy policy reaches the RAM star from the canonical start by reproducing a searched action sequence; it does not tolerate random actions | [Exploration study](exploration-study.md) |
+| Sweet Sweet, from scratch | No RAM star in any arm | [Exploration study](exploration-study.md) |
+| Center of the Universe, from scratch with position novelty | Best attempt 99.20% of the route, medians held at 96.45% before a final regression; gate never reached; closed by the owner | [Center results](center-training-20261120.md) |
+| Twisty Trials, Luigi missions | Prepared in part, not trained | [README](../README.md#current-status-december-8-2026) |
+
+Next experiments, none of them started or authorized by this page:
+
+1. Twisty Trials with the same learner from the canonical start. Double Time needs
+   position novelty added to its config; Spinning needs a projection route and a
+   from-start config.
+2. The [prepared 6 hour Sweet Sweet benchmark](benchmark-6h-plan.md).
+3. A second training seed for any result that is to be compared or generalized.
+
+Measure free disk space and memory before any run.
+
+## Historical snapshot: late October 2026
+
 The owner-authorized [24-hour SMG1 IQN continuation](iqn-day-20261029.md)
 started October 29 at 13:12 BRT from the audited 274,494-decision checkpoint,
 with four workers and six-hour reports. Its deadline is October 30 at 13:12 BRT.

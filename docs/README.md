@@ -3,7 +3,22 @@
 [Current evidence, settings and next-experiment plan](current-status.md) are
 summarized separately from dated historical records. The
 [project experiment history](experiment-history.md) links successes, failures,
-and limits across stages. The [expanding-route trial](dynamic-route-night.md#completed-result)
+and limits across stages. The latest training is
+[The Center of the Universe, blocks 26 to 148](center-training-20261120.md);
+nothing is training.
+
+## Latest line (November and December 2026)
+
+| Need | Document |
+| --- | --- |
+| Center of the Universe final results, per-block tables, replays, timeline and released checkpoint | [Center training, blocks 26 to 148](center-training-20261120.md) |
+| Center of the Universe first arms and the position-novelty change | [Center training, first arms](center-training-20261114.md) |
+| Prepared, not run, 6 hour per arm Sweet Sweet comparison | [Benchmark plan](benchmark-6h-plan.md) |
+| Human-anchor curriculum, from-scratch arms and projection credit, block by block | [Exploration study](exploration-study.md) |
+
+## Earlier summaries (October 2026)
+
+The [expanding-route trial](dynamic-route-night.md#completed-result)
 stopped with 100,884 real decisions, no accepted extension and no stars.
 The
 [frozen IQN checkpoint evaluation and goal-distance candidate](frozen-iqn-evaluation-20261027.md)
@@ -50,7 +65,6 @@ evidence, not dashboards. World-model snapshots and final stop are in the
 | Sibling projects, the alternative BTR and external references | [Related projects](related-projects.md) |
 | Luigi's Purple Coins RAM signals and the Mario Squared reward (Galaxy 2), Galaxy 1 Toy Time signals | [Luigi's Purple Coins](luigi-purple-coins.md) |
 | Center of the Universe recording, goal-marker gate and arms | [Center of the Universe](center-of-universe.md) |
-| Center of the Universe from-scratch training results (plain and position-novelty arms) | [Center training](center-training-20261114.md) |
 | Native build, shared-memory capture, exact frame stepping, profiling, and benchmarks | [Native backend](native-backend.md) |
 | Protocol v2, curiosity batches, bounded exploration, and the stagnation audit | [Optimization revision](optimization-v2.md) |
 | Historical protocol v3, event wakeups, native preprocessing, and worker barrier profiling | [Native pipeline and collection](optimization-v3.md) |
@@ -76,6 +90,21 @@ evidence, not dashboards. World-model snapshots and final stop are in the
 | Corrected regional potential, nine validated intermediate starts,36 frozen control attempts and frame4 equivalence | [Regional intervention](regional-intervention.md) |
 | Completed six-collector blocks, exact 8192-per-mission accounting, prediction gates and full-start/assisted results | [Six-instance regional training](regional-six-training.md) |
 | Historical throughput and budget measurements | [Native backend](native-backend.md) |
+
+## Other dated records
+
+| Record | Document |
+| --- | --- |
+| Register of earlier interventions and what can be reused from them | [Experiment reuse](experiment-reuse-20261028.md) |
+| Human-route reward audit and matched IQN comparison | [Human-route comparison](human-route-comparison-20261028.md) |
+| Matched human-route reward-density comparison | [Density pair](human-route-density-pair-20261028.md) |
+| Frozen density review and guarded four-worker continuation | [Density continuation](density-four-worker-continuation-20261029.md) |
+| Human-route overnight continuation | [Human-route overnight](human-route-overnight-20261028.md) |
+| One additional hour per Sweet Sweet reward | [Reward hour pair](reward-hour-pair-20261028.md) |
+| Withdrawn Sweet Sweet progress metric and why it was invalid | [Progress-metric withdrawal](progress-metric-interpretation-20261028.md) |
+| Frozen-vision genetic search with goal-distance fitness | [Goal-distance genetic search](genetic-goal-distance-20261027.md) |
+| SMG1 six-collector two-hour continuation and its overnight extension | [Six collectors](smg1-six-two-hour.md), [overnight](smg1-overnight.md) |
+| Frozen stochastic IQN evaluation | [Stochastic evaluation](stochastic-iqn-evaluation.md) |
 
 ## Understand and reproduce
 

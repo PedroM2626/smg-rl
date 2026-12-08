@@ -256,8 +256,9 @@ configuration, fresh capture rejection, pause-stall regression, supervised
 checkpoint selection/retry budgeting, and report evidence filtering. These tests
 do not boot a ROM. Live calibration separately tests the real emulator and
 supplied states. CUDA/parallel training and stop/resume require local integration
-tests. The CI template is provided in `ci/windows-tests.yml`; its presence does
-not mean a hosted GitHub Actions run has executed.
+tests. GitHub Actions runs Ruff and the portable suite on Windows through
+`.github/workflows/windows-tests.yml`; tests that need local assets are skipped
+there, so a passing hosted run says nothing about the emulator or a policy.
 
 ## Repository and artifact policy
 

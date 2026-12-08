@@ -25,7 +25,18 @@ They supersede the open next-step proposals later on this historical page.
 | Reward-scale A/B | Four 6,144-decision matched blocks and sixteen frozen episodes yielded zero stars; the candidate failed the threshold in both training seeds; see [result](reward-scale-study-20261028.md#completed-matched-comparison). | This is a short two-seed experiment on one restored Wii state; it does not rank all reward scales or establish full-course progress. |
 | Chocolate demonstrations | Four scripted partial paths were reproduced from the full start; a two-seed, equal-update offline IQN comparison produced no stars and neither demonstration seed passed the gate; see [result](chocolate-frontier-search-20261028.md#completed-demonstration-comparison). | The full-start paths are scripted and partial, the archive safety gate rejected all four candidates, and the small test does not rule out other demonstration methods. |
 
-## Interpretation and next decision
+## October 29 to December 2, 2026
+
+These results are later than the statements above, including the statement that
+no full-start star had been demonstrated.
+
+| Stage | What was established | What remains uncertain |
+| --- | --- | --- |
+| Backward human-anchor curriculum (Sweet Sweet) | A frozen greedy policy reaches the RAM star from the canonical start; see [exploration study](exploration-study.md). | It reproduces a sequence found by beam search, fails after one or two random actions, and rests on one start state and one training seed. |
+| From scratch and projection credit (Sweet Sweet) | No RAM star from the canonical start; about one hour per projection arm gave 2.5% to 5.0% mean recent route advance; see [exploration study](exploration-study.md). | One seed per arm; the differences between learners are too small to rank them. |
+| Center of the Universe, plain and position-novelty arms | The plain arm froze near 3%; with position novelty the same learner reached medians of 96.45% and a best attempt of 99.20% in 30,209,784 real decisions; see [first arms](center-training-20261114.md) and [final results](center-training-20261120.md). | The gate was never reached. One seed. Large regressions occurred without an established cause, including at the end of the run. |
+
+## Interpretation and next decision (written October 28, 2026)
 
 Engineering throughput, detector validation and bounded recovery improved the
 ability to run and audit experiments. None alone establishes reliable learned

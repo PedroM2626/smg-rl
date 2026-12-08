@@ -3,8 +3,9 @@
 Two from-scratch arms of the alternative BTR learner on the Galaxy 1 Center of the Universe setup
 ([the setup](center-of-universe.md)), one seed each, started at the canonical slot 3 start. No demonstration, no
 anchor, no curriculum, no human action in any replay. **Neither arm reached the end location (the gate); the best
-arm confirms about 26% of the route.** The owner stopped the chain after block 10 of the second arm; nothing is
-training now. The per-block numbers are in
+arm confirms about 26% of the route.** The owner stopped the chain after block 10 of the second arm. The novelty arm
+was resumed later and reached much further: see [blocks 26 to 148](center-training-20261120.md). The per-block numbers
+of this page are in
 [`assets/performance/center-20261114-blocks.json`](assets/performance/center-20261114-blocks.json).
 
 ## What was run
