@@ -35,6 +35,19 @@ The step counts, active training time and reference machine for the first 95%, t
 96.45% plateau and the 99.20% attempt are in the
 [training timeline](docs/center-training-20261120.md#training-timeline-to-95-96-and-99-december-6-2026).
 
+## Update (December 14, 2026)
+
+Nothing is training. Collection speed was measured (about 42 decisions/s with eight
+workers against 31 with four; the laptop, not a setting, is the limit), a route
+frontier start mode was added (disabled; it needs approval because it changes the
+canonical-start-only rule), and an offline learned twin of the Center was tested.
+The twin predicts the next frames far better than "nothing changes" but blurs Mario
+and hazards, so it does not replace the emulator. Details:
+[current status](docs/current-status.md#update-on-december-14-2026) and
+[world model](docs/world-model.md#offline-center-feasibility-test-december-14-2026).
+
+![Real (left) and imagined (right) Center frames, 1, 8, 16 and 32 steps ahead](docs/assets/world-model/center-rollout-steps-20261214.png)
+
 ## Current status (December 8, 2026)
 
 Nothing is training. The Center of the Universe is closed by the owner's decision; no other stage has been

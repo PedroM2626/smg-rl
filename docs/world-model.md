@@ -2,6 +2,49 @@
 
 > **Historical context:** Experiment status, authorizations, schedules and live counters in this document refer to their stated dates. Later work may supersede them; consult [current evidence and next experiments](current-status.md) and check actual process state before acting.
 
+## Offline Center feasibility test (December 14, 2026)
+
+Question: could a learned model replace part of the emulator? The test used no emulator
+and no policy. `scripts/world_model_feasibility.py extract` rebuilt one-step
+trajectories from four Center `replay.npz` files of the model-free line (every one of
+the 250,000 transitions per file was recovered; the n-step rewards were split into
+one-step rewards by back-substitution). Assisted and demonstration episodes were
+dropped. The RSSM below, enlarged to 32 channels and a 512-unit state, was trained for
+90 minutes on one RTX 4070 Laptop (15,939 updates) on three blocks (750,000 decisions,
+947 episodes) and evaluated on a later block two blocks away (250,000 decisions, 338
+episodes) that it never trained on.
+
+Evaluation observes 8 real frames, then predicts from the recorded actions alone.
+
+| Imagined steps | 1 | 4 | 8 | 16 | 32 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Image MSE, model (best evaluation, update 15,000) | 0.0049 | 0.0058 | 0.0068 | 0.0104 | 0.0193 |
+| Image MSE, repeat the last real frame | 0.0238 | 0.0496 | 0.0631 | 0.0809 | 0.0935 |
+| Reward MAE, model | 0.0078 | 0.0089 | 0.0094 | 0.0157 | 0.0097 |
+| Reward MAE, mean reward | 0.0376 | 0.0348 | 0.0352 | 0.0379 | 0.0322 |
+
+![Real (left) and imagined (right) frames 1, 8, 16 and 32 steps after the last real frame](assets/world-model/center-rollout-steps-20261214.png)
+
+[Animated rollout, 32 imagined steps](assets/world-model/center-rollout-20261214.gif): each
+row pairs the real frame (left) with the imagined one (right).
+
+Interpretation:
+
+- The model predicts the next frames 5 to 9 times better than "nothing changes", and
+  was still improving when the budget ended.
+- Rollouts keep the coarse scene layout but blur Mario, hazards and camera turns;
+  after about 16 steps several scenes become shapeless.
+- Terminal detection (AUC of the end-of-episode probability over imagined steps)
+  fell from 0.93 at update 1,000 to 0.76 at the end while images improved, with only
+  about 930 terminal episodes in the training data.
+- It is **not** an emulator replacement. At most, short imagined horizons (about 8
+  steps) could assist training; evaluation and all reported results stay on the
+  emulator, and imagined steps are never real decisions or completions.
+
+Possible next steps, in order of cost: train on all 13 Center replay files (about 3
+million decisions), keep the checkpoint with the best held-out terminal detection,
+then try a diffusion decoder (DIAMOND-style) for sharp frames.
+
 ## Current status and authorization
 
 On October 22, 2026 the owner first stopped training during implementation, then

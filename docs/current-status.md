@@ -22,6 +22,23 @@ Next experiments, none of them started or authorized by this page:
 
 Measure free disk space and memory before any run.
 
+## Update on December 14, 2026
+
+Nothing is training. Three pieces of infrastructure work, no new stage:
+
+- **Collection speed.** Random-action collection measures 31.3 decisions/s with four
+  workers and 41.7 with eight; the laptop shares power, cache and GPU submission
+  between emulators, and no setting tried gained more than 5%. See
+  [training](training.md#collection-throughput-and-route-frontier-starts).
+- **Route frontier starts.** The savestate archive has a `mode: route` that restarts
+  part of the episodes near the furthest stable route progress. Those starts are
+  assisted and never full-start results. It is disabled by default and changes the
+  canonical-start-only training rule, so it needs explicit approval.
+- **Learned twin.** An offline world model trained on Center replay predicts 8 to 32
+  imagined steps 5 to 9 times better than repeating the last frame, but blurs Mario
+  and hazards and loses terminal detection; it is not an emulator replacement. See
+  [world model](world-model.md#offline-center-feasibility-test-december-14-2026).
+
 ## Historical snapshot: late October 2026
 
 The owner-authorized [24-hour SMG1 IQN continuation](iqn-day-20261029.md)
