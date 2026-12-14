@@ -248,7 +248,7 @@ def train_dqn(config, steps, resume=None, max_seconds=None, deadline_utc=None):
         vector.seed(config['training']['seed'] + agent.real_decisions)
         observation = vector.reset()
         current = [replay.add_frame(image[-1]) for image in observation['image']]
-        assisted = [i.get('start_kind') == 'curriculum' for i in vector.reset_infos]
+        assisted = [i.get('start_kind') in ('curriculum', 'frontier') for i in vector.reset_infos]
         for index in range(workers):
             schedule(index, vector.reset_infos[index])
         tick, deferred = 0, 0
@@ -328,7 +328,7 @@ def train_dqn(config, steps, resume=None, max_seconds=None, deadline_utc=None):
                         probe_episodes += 1
                         backward.record_probe(info['frontier_state'], bool(star), agent.real_decisions)
                     full_stars += int(bool(star) and kind == 'full_start')
-                    assisted_stars += int(bool(star) and kind == 'curriculum')
+                    assisted_stars += int(bool(star) and kind in ('curriculum', 'frontier'))
                     if backward is not None and kind == 'curriculum':
                         backward.record(info['frontier_state'], bool(star), agent.real_decisions)
                     deaths += int(info.get('dead', False))
@@ -358,7 +358,7 @@ def train_dqn(config, steps, resume=None, max_seconds=None, deadline_utc=None):
                         writer.add_scalar(f'attempt_axis/{name}/{kind}/{key}', value, attempt['completed'])
                     writer.add_scalar(f'attempt_axis/{name}/{kind}/mean_opening_last100',
                         np.mean(attempt['recent_opening_advances']), attempt['completed'])
-                    assisted[index] = vector.reset_infos[index].get('start_kind') == 'curriculum'
+                    assisted[index] = vector.reset_infos[index].get('start_kind') in ('curriculum', 'frontier')
                     schedule(index, vector.reset_infos[index])
             observation = next_observation
             # Real-decision interval, independent of vector width.

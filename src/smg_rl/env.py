@@ -489,8 +489,10 @@ class GalaxyEnv(gym.Env):
         reward += shaping_reward
         self.frontier_history.append(self.telemetry)
         if self.archive and not terminated and not truncated:
+            # Route mode keys states by the confirmed route fraction instead of the goal projection.
+            archived = self.route.best if getattr(self.archive, "route_mode", False) and self.route else fraction
             _, probes = self.archive.consider(
-                self.backend, self.telemetry, self.frontier_history, fraction,
+                self.backend, self.telemetry, self.frontier_history, archived,
                 {"episode": self.episode, "step": self.steps, "start_kind": self.start_kind,
                  "parent_state": self.start_state_id, "run": str(self.run_dir)})
             self.frontier_validation_decisions += probes

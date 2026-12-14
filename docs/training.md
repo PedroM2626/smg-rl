@@ -131,6 +131,36 @@ game configuration and at least ten episodes per variation for a pilot; rigorous
 comparisons need the multi-seed protocol below. A continuation after reward/timing
 changes is not an independent seed. No converged solution is claimed.
 
+## Collection throughput and route frontier starts
+
+`scripts/benchmark_worker_scaling.py` measures collection with random actions and
+no learner, so emulator limits are separated from update cost. Measurements on the
+development laptop (i9-14900HX, RTX 4070 Laptop, Center configuration, December 14,
+2026), in real decisions per second:
+
+| Workers | 1 | 2 | 4 | 6 | 8 | 10 | 12 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Decisions/s | 14.2 | 22.5 | 31.3 | 38.0 | 41.7 | 44.3 | 45.9 |
+
+The emulated 12-frame batch itself slows from about 54 ms with one worker to about
+101 ms with eight, while most CPU cores stay idle. Pinning to P-cores, the
+single-core emulation thread, Direct3D 11, EFB access/copy settings and disabling
+Windows power throttling changed throughput by at most 5%. Eight separate
+single-worker processes reached the same 47 decisions/s in total. One worker beside a
+GPU load fell from 13.5 to 8.2 decisions/s, and beside ten busy CPU threads to 5.3,
+so the ceiling is shared laptop power, cache and GPU submission, not a project
+setting. Beyond eight workers the gain is small; the learner update (about 44 ms per
+vector step at four workers) is the next cost.
+
+The frontier archive has a `mode: route` for regional/projection routes. It keeps one
+stable, grounded, probed savestate per `bucket` of confirmed route progress (the
+healthier state wins a bucket), keeps only the `capacity` furthest buckets, and with
+`reset_probability` starts an episode from one of the `window` furthest. Starts from
+the archive are `start_kind: frontier`, flagged as assisted in replay, and their stars
+count as assisted, never as full-start results. Evaluation stays from the canonical
+start. This changes the canonical-start-only training rule, so enable it only for an
+explicitly approved experiment.
+
 ## Troubleshooting
 
 | Symptom / backend | Action |

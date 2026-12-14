@@ -67,3 +67,47 @@ def test_falling_probe_is_quarantined_and_original_state_restored(tmp_path):
     assert (tmp_path / entry["file"]).exists()  # Rejected states are retained, never silently reused.
     unstable = [replace(original, position=(1000, 100 * i, 0)) for i in range(6)]
     assert archive.consider(backend, original, unstable, 0.2, {}) == (None, 0)
+
+
+def route_archive(tmp_path, **settings):
+    return FrontierArchive(tmp_path, {}, {"mode": "route", "bucket": 0.1, "capacity": 2, "window": 1,
+                                          "reset_probability": 1, **settings})
+
+
+def test_route_mode_keeps_only_the_furthest_buckets_and_starts_at_the_frontier(tmp_path):
+    backend, archive = SnapshotBackend(), route_archive(tmp_path)
+    state = backend.sample()
+    first, _ = archive.consider(backend, state, [state] * 6, 0.15, {})
+    assert first["accepted"] and first["cell"] == (1,)
+    assert archive.consider(backend, state, [state] * 6, 0.17, {}) == (None, 0)  # Same bucket, same health.
+    second, _ = archive.consider(backend, state, [state] * 6, 0.35, {})
+    third, _ = archive.consider(backend, state, [state] * 6, 0.55, {})
+    kept = sorted(e["cell"][0] for e in archive.entries if e["accepted"])
+    assert kept == [3, 5] and not (tmp_path / first["file"]).exists()  # The lowest bucket was dropped.
+    assert archive.consider(backend, state, [state] * 6, 0.05, {}) == (None, 0)  # Below every kept bucket.
+    assert archive.choose(np.random.default_rng(3))["file"] == third["file"]  # Window 1: the furthest.
+    assert second["file"] in {e["file"] for e in archive.entries}
+
+
+def test_route_mode_replaces_a_bucket_only_with_more_health_and_skips_airborne_states(tmp_path):
+    backend, archive = SnapshotBackend(), route_archive(tmp_path, capacity=4)
+    hurt = replace(backend.sample(), health=1, max_health=3)
+    backend.telemetry = hurt
+    weak, _ = archive.consider(backend, hurt, [hurt] * 6, 0.25, {})
+    healthy = replace(hurt, health=3)
+    backend.telemetry = healthy
+    strong, _ = archive.consider(backend, healthy, [healthy] * 6, 0.21, {})
+    assert [e["file"] for e in archive.entries] == [strong["file"]] and not (tmp_path / weak["file"]).exists()
+    airborne = replace(healthy, grounded=False)
+    assert archive.consider(backend, airborne, [airborne] * 6, 0.45, {}) == (None, 0)
+
+
+def test_route_mode_stops_probing_a_bucket_after_repeated_rejections(tmp_path):
+    backend = SnapshotBackend(falling=True)
+    archive = route_archive(tmp_path, max_rejections=2)
+    state = backend.sample()
+    for _ in range(2):
+        entry, count = archive.consider(backend, state, [state] * 6, 0.3, {})
+        assert not entry["accepted"] and count == 1
+    assert archive.consider(backend, state, [state] * 6, 0.3, {}) == (None, 0)
+    assert archive.choose(np.random.default_rng(1)) is None
