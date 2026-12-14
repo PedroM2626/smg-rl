@@ -161,6 +161,16 @@ count as assisted, never as full-start results. Evaluation stays from the canoni
 start. This changes the canonical-start-only training rule, so enable it only for an
 explicitly approved experiment.
 
+Offline world-model feasibility (`scripts/world_model_feasibility.py`) rebuilds
+one-step trajectories from model-free `replay.npz` files, trains the project RSSM on
+some blocks and measures open-loop prediction on a later, disjoint block. A 90-minute
+run (December 14, 2026; 750k Center training decisions, 250k held-out) reached image
+MSE 0.005/0.007/0.010/0.019 at 1/8/16/32 imagined steps, against 0.024/0.063/0.081/0.094
+for repeating the last real frame, and roughly halved the reward error of the mean.
+Rollouts keep the coarse layout but blur Mario, hazards and camera turns, and terminal
+detection fell from AUC 0.93 to 0.76 while images improved. It is not an emulator
+replacement; imagined steps are never real decisions or completions.
+
 ## Troubleshooting
 
 | Symptom / backend | Action |
