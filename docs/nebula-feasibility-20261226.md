@@ -11,8 +11,10 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 
 > **Scope and evidence boundary:** This document records a source-level
 > architectural and local-toolchain audit of `.local/nebula-study` (shallow clone
-> of `keepvaibin/nebula` `main`, v2.0.0). No game binary was executed, no FPS
-> measurement was collected yet, and no Dolphin equivalence replay has been run.
+> of `keepvaibin/nebula` `main`, v2.0.0), plus a first local fixed-step
+> extension smoke benchmark on Nebula 2.0.0 Portable (`.local/nebula-portable/`,
+> ignored by Git). No 3D-stage gameplay benchmark, pixel readback, or Dolphin
+> physics equivalence replay has been run yet.
 
 ## 1. Key architectural findings
 
@@ -90,3 +92,32 @@ Checked on December 26, 2026:
   separate Rust/Vulkan static recompilation project
   ([tangerineturtle1/Faceship](https://github.com/tangerineturtle1/Faceship)),
   not yet audited here.
+
+## 5. First local execution and fixed-step smoke benchmark (December 26, 2026)
+
+1. **ROM import note (`.nkit.iso`):** `Nebula-Setup.exe` (`nebula-import`,
+   `nod 1.4.4`) failed directly on the NKit-scrubbed `.nkit.iso`
+   (`Reading partition FST ... failed to fill whole buffer`). Extracting the
+   DATA partition via `DolphinTool.exe extract -g -q` into a temporary folder
+   and passing that folder to `Nebula-Setup.exe --portable --no-denoiser --unattended`
+   succeeded with exit code `0`, producing `.local/nebula-portable/content/game.pak`
+   and prebuilt `NebulaVk.exe` / `smg_game.dll` / `smg_game_plain.dll`.
+2. **Custom `--extension` DLL:** a minimal C++20 extension
+   (`.local/nebula-rl-bench/rl_bench_ext.cpp`) was compiled with the local
+   portable MSVC toolchain (`.local/msvc/setup_x64.bat`) with
+   `NEBULA_EXT_FIXED_STEPS | NEBULA_EXT_NO_SOUND_DEVICE` and launched via
+   `NebulaVk.exe --console-log 1 --hidden 1 --pak ... --saves ... --data ... --extension rl_bench_ext.dll`.
+3. **Measured smoke throughput (single process, warmed shader cache):**
+   - Window: 1,200 frames after 120 warmup frames (boot/title scene, **not** yet
+     inside a 3D gameplay stage, with full `853x480 -> 2560x1440` Vulkan
+     rendering on every frame and no Python pixel readback).
+   - Wall time: `3.385 s` → **`354.53 FPS`** (`5.91×` real-time, equivalent to
+     **`29.54` 12-frame decisions/s** from a single worker, vs. `14.2 dec/s` for
+     1 native Dolphin worker in gameplay).
+4. **Next milestones:**
+   - Load a Luma companion mod (modeled on `tools/test_driver/luma_test/luma_test.c`)
+     to warp directly into `SweetSweetGalaxy` and `KoopaBattleVs3Galaxy` (Center
+     of the Universe) and measure 3D-stage FPS and physics equivalence against
+     Dolphin replays.
+   - Build a headless / skip-11-frames host (or 84×84 shared-memory capture hook)
+     to measure multi-worker RL throughput.
