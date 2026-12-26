@@ -19,7 +19,7 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > recorded Dolphin run open loop in Nebula. Section 8 measures 84x84 pictures
 > every 12th frame, inside the Nebula process. Section 9 compares Nebula's
 > pictures with Dolphin's. Section 10 connects Nebula to Python and lets a frozen
-> agent play, and section 11 adds fast restarts. Nothing has been trained in Nebula.
+> agent play, section 11 adds fast restarts, and section 12 is the first training.
 
 ## 1. Key architectural findings
 
@@ -205,9 +205,9 @@ vs 1 or 4) made little difference to one process.
 
 ### Next milestones
 
-1. Wrap the bridge as a project environment and measure the rate with a learner
-   (sections 10 and 11 have the bridge and fast restarts, without a learner).
-2. Train with varied start delays in Nebula and measure success in Dolphin.
+1. Continue the section 12 training in bounded blocks and measure each one in
+   Dolphin.
+2. Reduce the learner's cost per update, which now limits the rate.
 
 ## 7. Open-loop comparison with Dolphin
 
@@ -523,3 +523,73 @@ This has no policy and no learner. Dolphin's collector gives 14, 31 and 38 (sect
 
 A start delay changes the first platforms' phase. Whether that is enough variety to
 stop an agent from memorizing one sequence is not known until one is trained.
+
+## 12. First training in Nebula (30 minutes)
+
+**Result: the agent made progress from varied starts, and part of it carried over to
+Dolphin. It did not reach the star.** Its route in Dolphin is short, but longer than
+that of an agent trained for one hour in Dolphin itself.
+
+### Setup
+
+The project's `train_dqn` ran unchanged with Nebula workers in place of Dolphin's
+(local code, ignored by Git). The run is
+`runs/model-free/nebula-sweet-20261226/block1/dqn-20261226-181805-364073`.
+
+- Learner and reward of `config/benchmark6h-altbtr-novelty-20261118.yaml`, from
+  scratch, no demonstration, 6 asynchronous workers, one seed.
+- Variation: start delay of 0 to 600 frames; buttons late by 1 or 2 frames in 30% of
+  the decisions; picture 1 to 3 frames old; small brightness and pixel noise.
+- Two changes of rule: no novelty bonus below height -300, and Mario counts as dead
+  below -2000 (the lowest route point is -58).
+
+It used 117,316 decisions, 28,815 updates and 4,247 episodes, all ended by a death,
+in 1,808 seconds. No worker failed. These are decisions played in Nebula, so they are
+**not** added to the Dolphin decision totals.
+
+### Learning curve
+
+Route reached, in percent, for the episodes of each block of decisions. The reference
+is the one-hour Dolphin run `altBTR-pf` (112,740 decisions).
+
+| Decisions | Nebula median | Nebula best | Dolphin median | Dolphin best |
+| --- | ---: | ---: | ---: | ---: |
+| 0-20,000 | 2.9 | 7.9 | 2.9 | 5.5 |
+| 20,000-40,000 | 2.9 | 6.8 | 2.9 | 4.9 |
+| 40,000-60,000 | 2.9 | 16.0 | 2.9 | 3.4 |
+| 60,000-80,000 | 3.5 | 23.0 | 4.9 | 6.7 |
+| 80,000-100,000 | 5.3 | 28.8 | 5.0 | 5.0 |
+| 100,000-end | 7.7 | 22.4 | 5.0 | 5.0 |
+
+### Frozen test
+
+Greedy, no noise, the same 16 start delays from 0 to 600 frames (plus 24 idle frames).
+No run reached the star.
+
+| Agent | Played in | Route median | Mean | Best |
+| --- | --- | ---: | ---: | ---: |
+| After 75 s of training | Nebula | 0.0% | 0.0% | 0.0% |
+| **Trained in Nebula, 30 min** | Nebula | 10.1% | 10.0% | 15.2% |
+| Same, at Dolphin's platform phase | Nebula | 9.8% | 9.5% | 14.9% |
+| **Trained in Nebula, 30 min** | **Dolphin** | **5.3%** | **6.7%** | **12.5%** |
+| Trained in Dolphin, 1 hour | Dolphin | 2.9% | 3.6% | 6.7% |
+
+- In Dolphin, the Nebula agent went further than the Dolphin agent from 15 of 16
+  starts.
+- It loses about half of its median route when moved to Dolphin. The platform phase
+  does not explain this: at Dolphin's phase it still reaches 9.8% in Nebula. The
+  remaining differences in picture, input or physics were not separated.
+
+### Rate
+
+65 decisions/s over the whole run, against 31 in the Dolphin reference: about twice as
+fast, not eight times. **The learner is now the limit**: one update takes 45 ms, and
+there is one update per 4 decisions. An unrelated training job shared the GPU.
+
+### What this does not show
+
+- One seed per agent. The two agents also differ in novelty bonus, start delays,
+  noise and number of workers, so the gain is not due to Nebula alone.
+- The Dolphin agent never trained with start delays, which this test uses.
+- All routes are below 30%, so nothing is known about the later areas, where
+  Nebula's platforms were out of phase with Dolphin's (section 9).
