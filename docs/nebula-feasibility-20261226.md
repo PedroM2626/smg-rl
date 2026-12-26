@@ -18,6 +18,7 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > adds headless (no GPU) and multi-process measurements. Section 7 replays one
 > recorded Dolphin run open loop in Nebula. Section 8 measures 84x84 pictures
 > every 12th frame, inside the Nebula process; no Python bridge has been run.
+> Section 9 compares Nebula's pictures with Dolphin's.
 
 ## 1. Key architectural findings
 
@@ -330,5 +331,75 @@ Six to eight processes is the useful range on this machine. Eight added at most
 - An unrelated GPU training job was running, and some runs had one slow process
   (the 235 and 253 rows), so the values vary by tens of percent.
 - The learner shares the same GPU and will lower the rate. That is not measured.
-- Nebula's pictures were not compared with Dolphin's. The visual transfer gate in
+- Section 9 compares these pictures with Dolphin's. The visual transfer gate in
   section 4 is still open.
+
+## 9. Picture comparison with Dolphin
+
+**Result: the two renderers draw almost the same picture. The large differences
+come from the state of the scene, not from the renderer.** Existing agents still
+change many of their choices, about as many as when Dolphin's own picture is
+shifted by 2 frames.
+
+The section 7 recording was replayed in rendered Nebula, with positions
+bit-identical to the headless replay. Each picture was cropped and reduced like the
+agent's input and compared with the 84x84 picture Dolphin had recorded. Only
+samples before Mario's fall are used.
+
+### Pictures
+
+Nebula matches best when its picture is taken 2 frames earlier than Dolphin's at
+the same Mario position, so Dolphin's pictures are about 2 frames older.
+
+| Samples | Mean difference (0-255) | Correlation | What differs |
+| --- | ---: | ---: | --- |
+| 1-100 | 26-28 | 0.67-0.71 | Mario sat down during the 64 s wait for the platform phase; camera and forks differ |
+| 126-325 | 7-8 | 0.91-0.97 | Matching scene |
+| 376-575 | 25-33 | 0.37-0.54 | The second area's platforms are at another point of their cycle |
+| 601-675 | 5-7 | 0.91-0.96 | Matching scene |
+| 701-749 | 18-22 | 0.24-0.48 | Not examined |
+
+In the matching belt section (samples 110-339):
+
+- Half of the pixels differ by at most 1 grey level.
+- The view matches to within 0.2% in scale and about 1 pixel in 640.
+- What remains is the moving clouds, the star-shaped pointer that only Dolphin
+  shows above Mario, and the score counter.
+- For scale, Dolphin's own pictures 2 frames apart differ by 13.1 on average here;
+  Nebula and Dolphin differ by 8.2.
+
+One start offset cannot align every moving object. The first belts match while the
+second area's platforms do not.
+
+### Agent reaction
+
+Three frozen Sweet Sweet checkpoints saw the same moments from both sources (251
+four-picture stacks from the matching samples). The table shows how often the
+greedy action equals the one chosen from Dolphin's pictures.
+
+| Picture source | Final checkpoint (Nov 7) | Nov 5 | Nov 3 |
+| --- | ---: | ---: | ---: |
+| Dolphin, shifted 2 frames later | 65% | 53% | 49% |
+| Nebula, 480-line scene, aligned | 64% | 56% | 51% |
+| Nebula, 144-line scene, aligned | 58% | 52% | 41% |
+| Nebula, 480-line scene, not aligned | 57% | 47% | 41% |
+
+- **The agents are fragile to any small change**, including one in Dolphin alone.
+- Pasting Dolphin's clouds into Nebula's belt pictures raised agreement by 7 to 13
+  points. The pointer and the score counter had no consistent effect.
+- In the cave (71 stacks), Nebula agreed less than the shifted Dolphin picture for
+  all three checkpoints (59% / 48% / 68% against 68% / 68% / 75%).
+
+### Resolution
+
+The section 8 rates used a 144-line scene. A 480-line scene in a 640x360 window is
+closer to Dolphin and costs 7% to 9%: 78, 244 and 302 decisions/s with 1, 4 and 6
+processes, against 86, 263 and 329 in the same session. Use the 480-line setting.
+
+### What this does not show
+
+- No agent has played in Nebula. These are reactions to a human's route, which the
+  agents did not follow, so agreement is not a success rate.
+- One recording in one stage; neighbouring samples are strongly related.
+- For transfer, vary the start phase and pointer in training and
+  measure success in Dolphin. Do not expect current checkpoints to work unchanged.
