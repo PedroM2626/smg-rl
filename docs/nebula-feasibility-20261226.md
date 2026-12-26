@@ -19,7 +19,7 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > recorded Dolphin run open loop in Nebula. Section 8 measures 84x84 pictures
 > every 12th frame, inside the Nebula process. Section 9 compares Nebula's
 > pictures with Dolphin's. Section 10 connects Nebula to Python and lets a frozen
-> agent play; nothing has been trained in Nebula.
+> agent play, and section 11 adds fast restarts. Nothing has been trained in Nebula.
 
 ## 1. Key architectural findings
 
@@ -205,8 +205,8 @@ vs 1 or 4) made little difference to one process.
 
 ### Next milestones
 
-1. Restart an episode without restarting the Nebula process, then measure the
-   rate with a learner (section 10 has the bridge, without a learner).
+1. Wrap the bridge as a project environment and measure the rate with a learner
+   (sections 10 and 11 have the bridge and fast restarts, without a learner).
 2. Train with varied start delays in Nebula and measure success in Dolphin.
 
 ## 7. Open-loop comparison with Dolphin
@@ -422,7 +422,7 @@ Nebula host work.
 | --- | --- |
 | Human recording through the bridge vs the scripted replay | 5,323 frames, positions identical |
 | Dolphin agent's own button sequence, replayed blindly | within 2.2 units for 40 decisions, then separates |
-| Star signal | connected, but never seen: no run reached the star |
+| Star signal | connected; no run here reached the star (tested in section 11) |
 
 Two input differences were found and corrected:
 
@@ -472,9 +472,54 @@ With the 480-line picture reaching Python and actions that keep Mario alive:
 One 8-second window each, no policy or learner, with an unrelated training job on the
 GPU. Dolphin's collector gives 14, 31 and 38 with the same counts (section 8).
 Starting a process takes about 4 to 11 seconds, and each episode here needed a new
-process. Training needs a faster restart first.
+process. Section 11 removes that restart.
 
 ### What this does not show
 
 - One agent, one stage and one run per delay. The routes are not success rates.
 - It does not show whether a policy trained in Nebula works in Dolphin.
+
+## 11. Fast restarts and star signal
+
+**Result: an episode now restarts in about 0.15 s without closing Nebula, always
+at the same start, and the star signal works.** Nothing was trained.
+
+Nebula has no savestates. The bridge instead makes Mario lose a life and gives the
+life back, so the game reloads the stage itself. Two details matter:
+
+- The start used in training is the one after a lost life. A plain stage load puts
+  Mario about 550 units earlier.
+- Stages move the restart point forward at checkpoints. The bridge puts the original
+  one back, otherwise a restart after a checkpoint begins in mid-stage.
+
+| Check (Sweet Sweet) | Result |
+| --- | --- |
+| Restarts at the expected start position | 40 of 40, in 3 processes, 35 after a real death |
+| Same delay and actions, in another order and in another process | 12 of 12 with identical positions |
+| Pictures in those repeats | 544 of 616 identical |
+| Restart while playing | about 0.15 s |
+| Restart after the star | about 0.6 s (one full stage load first) |
+| Star signal | seen in 2 of 2 tests |
+
+- The largest picture differences were in the corner counters, mainly the lives
+  counter. The agent's crop includes part of it.
+- For the star test Mario was **moved next to the star**. It checks the signal
+  only and is not a mission completion.
+- A fall is reported 90 frames after Mario's last play frame, so the last decisions
+  of a lost episode can cover the fall.
+
+### Rate with deaths and restarts
+
+Random actions, a random start delay of 12 to 311 frames, and every death and restart
+included (one 9-second window each, an unrelated training job on the GPU):
+
+| Processes | Decisions/s |
+| ---: | ---: |
+| 1 | 77 |
+| 4 | 235 |
+| 6 | 302 |
+
+This has no policy and no learner. Dolphin's collector gives 14, 31 and 38 (section 8).
+
+A start delay changes the first platforms' phase. Whether that is enough variety to
+stop an agent from memorizing one sequence is not known until one is trained.
