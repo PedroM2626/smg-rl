@@ -11,10 +11,12 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 
 > **Scope and evidence boundary:** This document records a source-level
 > architectural and local-toolchain audit of `.local/nebula-study` (shallow clone
-> of `keepvaibin/nebula` `main`, v2.0.0), plus a first local fixed-step
-> extension smoke benchmark on Nebula 2.0.0 Portable (`.local/nebula-portable/`,
-> ignored by Git). No 3D-stage gameplay benchmark, pixel readback, or Dolphin
-> physics equivalence replay has been run yet.
+> of `keepvaibin/nebula` `main`, v2.0.0), plus live fixed-step single-process
+> benchmarks on Nebula 2.0.0 Portable (`.local/nebula-portable/`, ignored by
+> Git), including direct 3D-stage warps into `BeltConveyerExGalaxy` (Sweet Sweet
+> Galaxy) and `KoopaBattleVs3Galaxy` (The Center of the Universe). No Python
+> pixel readback, multi-worker scaling, or Dolphin physics equivalence replay
+> has been run yet.
 
 ## 1. Key architectural findings
 
@@ -107,17 +109,30 @@ Checked on December 26, 2026:
    portable MSVC toolchain (`.local/msvc/setup_x64.bat`) with
    `NEBULA_EXT_FIXED_STEPS | NEBULA_EXT_NO_SOUND_DEVICE` and launched via
    `NebulaVk.exe --console-log 1 --hidden 1 --pak ... --saves ... --data ... --extension rl_bench_ext.dll`.
-3. **Measured smoke throughput (single process, warmed shader cache):**
-   - Window: 1,200 frames after 120 warmup frames (boot/title scene, **not** yet
-     inside a 3D gameplay stage, with full `853x480 -> 2560x1440` Vulkan
-     rendering on every frame and no Python pixel readback).
-   - Wall time: `3.385 s` → **`354.53 FPS`** (`5.91×` real-time, equivalent to
-     **`29.54` 12-frame decisions/s** from a single worker, vs. `14.2 dec/s` for
-     1 native Dolphin worker in gameplay).
+3. **Measured single-process throughput (warmed Vulkan cache, full 12/12 frame
+   rendering at `2560×1440`, no Python pixel readback):**
+   - **Boot/title smoke (1,200 frames after 120 warmup):** `3.385 s` →
+     **`354.53 FPS`** (`5.91×` real-time, `29.54` eq. 12-frame dec/s).
+   - **3D stage benchmarks** via a freestanding zero-import LumaCore mod
+     (`.local/nebula-rl-bench/rl_stage_mod.c`) calling
+     `MR::requestChangeStageInGameMoving` after save slot 1 creation/load,
+     measuring 1,200 active gameplay frames (after 120 warmup frames) with live
+     forward-stick + jump input and direct `MR::getPlayerPos()` /
+     `MarioActor.mHealth` telemetry:
+
+| Stage (Scenario 1, Mario) | Internal name | Wall (1,200 f) | Native 3D FPS | Speedup vs 60 Hz | Eq. 12-frame dec/s (1 worker) | Max displacement | HP |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sweet Sweet Galaxy | `BeltConveyerExGalaxy` | 4.471 s | **268.37 FPS** | 4.47× | **22.36 dec/s** | 9,420.0 units | 3→3 |
+| The Center of the Universe | `KoopaBattleVs3Galaxy` | 6.706 s | **178.94 FPS** | 2.98× | **14.91 dec/s** | 8,995.5 units | 3→3 |
+
+   *Note:* even while rendering **all 12 of 12 frames at 2560×1440**, a single
+   Nebula process already matches or exceeds isolated 1-worker Dolphin Center
+   throughput (`14.2 dec/s` on Dec 14; `~3.3 dec/s` per worker in today's
+   4-worker sync Dolphin check). The major remaining speedup lies in skipping
+   the 11 intermediate rendered frames (or building the headless host
+   `nebula_native_host` with zero GPU rendering).
 4. **Next milestones:**
-   - Load a Luma companion mod (modeled on `tools/test_driver/luma_test/luma_test.c`)
-     to warp directly into `SweetSweetGalaxy` and `KoopaBattleVs3Galaxy` (Center
-     of the Universe) and measure 3D-stage FPS and physics equivalence against
-     Dolphin replays.
-   - Build a headless / skip-11-frames host (or 84×84 shared-memory capture hook)
-     to measure multi-worker RL throughput.
+   - Replay a recorded Dolphin action trace (e.g., Sweet Sweet human recording
+     or Center 99.20% trace) inside Nebula to quantify physics equivalence.
+   - Build the headless / skip-11-frames host loading `smg_game.dll` and an
+     84×84 shared-memory RL bridge to measure multi-worker throughput.
