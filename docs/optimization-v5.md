@@ -127,35 +127,38 @@ iterations, synthetic replay frames — **not** Dolphin gameplay):
   `46.27 ms` end-to-end while `random_shift` itself measured `0.498 ms`). Live
   end-to-end throughput must always be evaluated under sustained Dolphin workloads.
 
-## 5. Live 3-minute Dolphin validation (December 26, 2026)
+## 5. Paired live 3-minute Dolphin validation (December 26, 2026)
 
-A bounded 3-minute live validation block (`--steps 60000 --max-seconds 180`,
-`dqn-20261226-154143-249367`) tested 6 native Dolphin workers with
-`async_collection: true`, `amp: false`, `random_shift_pad: 4`, and
-`updates_per_step: 2` on The Center of the Universe:
+Two back-to-back bounded 3-minute live blocks (`--steps 60000 --max-seconds 180`)
+were run under the same machine power/thermal state on The Center of the Universe
+(`amp: false`, `random_shift_pad: 4`, `updates_per_step: 2`, fresh random-init
+policy with frequent early-training resets):
 
-- **Correctness and accounting:** completed cleanly on `wall_clock_budget` with
-  `real_decisions = replay_emitted = 2,476`, `optimizer_updates = 210`,
-  `episodes = 68` (0 stars, untrained random-init block), visual encoder gradient
-  verified (`gradient_l2 = 0.0165`), clean checkpoint in `432.5 ms`, and 0
-  remaining Dolphin processes.
-- **Measured throughput (negative finding for single-GPU Windows async batch-1):**
-  overall rate was `13.32 dec/s` including ~43 s of 6-worker staggered boot
-  (`17.37 dec/s` during active collection/learning), below the `30.90 dec/s` of
-  4-worker synchronous overlapped collection.
-- **Root cause in live timings:** `policy_inference` ran **2,109 times** for
-  2,476 decisions (mean batch size `1.17`), averaging `18.86 ms` per call
-  (`39.77 s` total), while `q_update` averaged `92.99 ms` under 6 concurrent
-  Vulkan Dolphin instances. On a single-GPU Windows WDDM laptop, waking CUDA for
-  batch-1 inference on every individual worker reply multiplies Vulkan↔CUDA
-  context-switch contention relative to batched synchronous inference (1 call
-  per 4 decisions).
-- **Resulting configuration choice:** `AsyncSubprocCollector` remains tested and
-  available for multi-GPU or decoupled-inference setups, while
-  [config/center-altbtr-optimized-20261226.yaml](../config/center-altbtr-optimized-20261226.yaml)
-  defaults to `workers: 4`, `overlap_learning: true`, and
-  `async_collection: false` alongside the vectorized replay, FP32+TF32 learner,
-  DrQ random shift, UTD=0.5, and periodic resets.
+| Condition | Run ID | Real decisions | Overall rate (incl. boot) | Active rate (excl. boot) | `policy_inference` mean | `emulator_collection` mean (p95) | `q_update` mean (count) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 workers, sync (`async_collection: false`) | `dqn-20261226-155128-885015` | 2,092 | 11.47 dec/s | 13.31 dec/s | 14.51 ms (B=4) | 282.36 ms (686.2 ms) | 105.68 ms (18) |
+| **6 workers, async (`async_collection: true`)** | `dqn-20261226-154143-249367` | **2,476** | **13.32 dec/s (+16.1%)** | **17.37 dec/s (+30.5%)** | 18.86 ms (B≈1.17) | 39.50 ms (162.6 ms) | 92.99 ms (210) |
+
+- **Correctness and accounting:** both blocks completed cleanly on
+  `wall_clock_budget` with exact `real_decisions == replay_emitted`, verified
+  visual encoder gradients (`gradient_l2 = 0.0114` and `0.0165`), clean
+  checkpoints (`268 ms` and `432 ms`), 0 stars (untrained 3-minute smoke blocks),
+  and 0 remaining Dolphin processes.
+- **Host power-state caveat:** both December 26 runs executed roughly 2.3× slower
+  per emulator step than the December 2 Center run (`282 ms` vs. `122 ms` for
+  4-worker sync `emulator_collection`, and `14.51 ms` vs. `4.64 ms` for batch-4
+  `policy_inference`), reflecting different host power/thermal/shader-cache
+  conditions. Direct comparison against December 2 wall rates is therefore invalid;
+  only the paired December 26 comparison is controlled.
+- **Why async won in the paired early-training test:** early episodes are short
+  (~35–60 decisions, 35–68 resets in 3 minutes). Under synchronous collection,
+  every savestate reset stalled all 3 sibling workers (`emulator_collection` p95
+  reached `686.2 ms`), whereas `AsyncSubprocCollector` kept siblings stepping
+  (`p95 = 162.6 ms`), delivering **+30.5% higher active throughput** (`17.37` vs.
+  `13.31 dec/s`) despite smaller inference batches (`B ≈ 1.17`).
+- **Configuration choice:** [config/center-altbtr-optimized-20261226.yaml](../config/center-altbtr-optimized-20261226.yaml)
+  therefore enables `workers: 6` and `async_collection: true` alongside FP32+TF32,
+  vectorized replay, DrQ random shift, `updates_per_step: 2`, and periodic resets.
 
 ## 6. Verification
 

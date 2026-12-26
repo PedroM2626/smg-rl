@@ -43,10 +43,10 @@ parallel:
   skip_present: false
   timeout: 30.0
   worker_timeout: 120.0
-  workers: 4
+  workers: 6
   startup_spacing_seconds: 5.0
   overlap_learning: true
-  async_collection: false
+  async_collection: true
 paths:
   assets: data
   calibration: config/smg1-center-calibration.json
@@ -160,6 +160,6 @@ resource_guard:
   physical_reserve_bytes: 2147483648
 study:
   arm: center-of-universe-altBTR-optimized-20261226
-  note: Opt-in optimized profile combining 4-worker overlapped collection (async_collection disabled on single-GPU Windows Vulkan after live validation showed batch-1 CUDA/Vulkan context-switch contention), FP32+TF32 CUDA learner optimization (amp disabled after negative BF16 micro-benchmark), vectorized replay/learner updates, DrQ random shift (pad=4), UTD=0.5 (updates_per_step=2 with train_every=4), and periodic shrink-and-perturb resets (every 40k updates, shrink=0.2). Untrained template; preserves all existing signed checkpoints and canonical-start-only evaluation.
+  note: Opt-in optimized profile combining 6-worker barrier-free asynchronous collection (+30.5% active dec/s over 4-worker synchronous in the paired December 26 early-training validation), FP32+TF32 CUDA learner optimization (amp disabled after negative BF16 micro-benchmark), vectorized replay/learner updates, DrQ random shift (pad=4), UTD=0.5 (updates_per_step=2 with train_every=4), and periodic shrink-and-perturb resets (every 40k updates, shrink=0.2). Untrained template; preserves all existing signed checkpoints and canonical-start-only evaluation.
   budget_real_decisions: 1000000
   seeds: 1
