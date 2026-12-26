@@ -14,9 +14,9 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > of `keepvaibin/nebula` `main`, v2.0.0), plus live fixed-step single-process
 > benchmarks on Nebula 2.0.0 Portable (`.local/nebula-portable/`, ignored by
 > Git), including direct 3D-stage warps into `BeltConveyerExGalaxy` (Sweet Sweet
-> Galaxy) and `KoopaBattleVs3Galaxy` (The Center of the Universe). No Python
-> pixel readback, multi-worker scaling, or Dolphin physics equivalence replay
-> has been run yet.
+> Galaxy) and `KoopaBattleVs3Galaxy` (The Center of the Universe). Section 6
+> adds headless (no GPU) and multi-process measurements. No Python pixel
+> readback or Dolphin physics equivalence replay has been run yet.
 
 ## 1. Key architectural findings
 
@@ -131,8 +131,78 @@ Checked on December 26, 2026:
    4-worker sync Dolphin check). The major remaining speedup lies in skipping
    the 11 intermediate rendered frames (or building the headless host
    `nebula_native_host` with zero GPU rendering).
-4. **Next milestones:**
-   - Replay a recorded Dolphin action trace (e.g., Sweet Sweet human recording
-     or Center 99.20% trace) inside Nebula to quantify physics equivalence.
-   - Build the headless / skip-11-frames host loading `smg_game.dll` and an
-     84×84 shared-memory RL bridge to measure multi-worker throughput.
+
+## 6. Headless host: zero-GPU physics throughput (December 26, 2026)
+
+### Build and required patches
+
+`nebula_native_host` was built alone with the local MSVC + CMake + Ninja (no
+LLVM), from the exact release commit `56155652`, and loads the prebuilt
+`smg_game.dll`. Contrary to section 1, the upstream headless mode **does not
+work as shipped** for this purpose. Three local changes were needed:
+
+1. The game aborts at boot (`TypedDraw.cpp:577`, "the host made no index list")
+   because every resource id is `0`; the stubs now return distinct non-zero ids.
+2. The headless host always reports a controller at rest; extension controls are
+   now forwarded to the game.
+3. The headless host never loads mods; the telemetry/warp mod is now loaded from
+   an environment variable.
+
+The patched GPL-3.0 host, probe and scripts stay in the ignored
+`.local/nebula-headless/` and are not part of this MIT repository.
+
+### Determinism and render parity
+
+Player position (exact float bits), HP, dead flag and frame number were compared
+on every reported gameplay frame, with the same scripted input:
+
+| Comparison | Sweet Sweet | Center |
+| --- | --- | --- |
+| Headless repeated run | identical, 20,120 frames | identical, 8,120 frames |
+| Headless vs hidden Vulkan host | identical, 1,320 frames | identical, 1,320 frames |
+| 16 concurrent headless processes | all identical | all identical |
+
+Dropping rendering therefore did not change the observed physics. This shows
+Nebula agrees with **itself**; it says nothing yet about agreement with Dolphin.
+
+### Throughput
+
+Gameplay frames divided by wall time, including respawn/reload time; decisions
+are 12 frames. Single-process rows:
+
+| Stage | Vulkan, all frames rendered | Headless | Gain |
+| --- | ---: | ---: | ---: |
+| Sweet Sweet | 275 FPS / 23.0 dec/s | 3,351 FPS / 279 dec/s | 12.2x |
+| Center | 247 FPS / 20.6 dec/s | 1,304 FPS / 109 dec/s | 5.3x |
+
+Concurrent headless processes, one game thread each (aggregate is total gameplay
+frames over the slowest worker's wall time):
+
+| Processes | Sweet Sweet dec/s | Center dec/s | Peak total working set (sampled) |
+| ---: | ---: | ---: | ---: |
+| 1 | 274 | 109 | 0.15 GiB |
+| 4 | 684 | 290 | 0.41 GiB |
+| 8 | 827 | 326 | 0.82 GiB |
+| 16 | 995 | 373 | 1.59 GiB |
+
+Scaling flattens after about four processes. Internal worker threads (default 29
+vs 1 or 4) made little difference to one process.
+
+### Limits of these numbers
+
+- An unrelated CPU/GPU training job was running on the laptop throughout, so
+  these are single measurements under contention, not an idle-machine ceiling.
+- The scripted policy (forward plus periodic A) dies often. The section 5 rows
+  also contain respawns: `dead_frames: 0` and `HP 3->3` there do not mean Mario
+  survived, since the probe does not report during the death sequence.
+- **There are no pixels.** The current agents are visual, so these rates apply
+  only to state-based training or to skipped frames. An upper bound for a visual
+  worker still depends on the cost of rendering every 12th frame, not measured.
+- No Python bridge, policy inference or learner is included.
+
+### Next milestones
+
+1. Replay a recorded Dolphin action trace in Nebula and quantify coordinate and
+   event agreement. This gate decides whether any of this throughput is usable.
+2. If it passes, render only every 12th frame at 84x84 and measure the visual
+   rate through a shared-memory bridge.
