@@ -13,6 +13,7 @@ import torch
 from torch.utils.tensorboard import SummaryWriter
 
 from smg_rl.actions import action_set
+from smg_rl.async_collector import AsyncSubprocCollector
 from smg_rl.curriculum import BackwardCurriculum
 from smg_rl.diagnostics import StageProfiler, atomic_json
 from smg_rl.dqn import DistributionalAgent
@@ -43,6 +44,8 @@ def prepare_dqn(config, resume=None):
             or s['capacity'] < s['learning_starts'] or s['frame_stack'] != config['environment']['frame_stack']
             or len(action_set(config)) != 8 or config['parallel']['frame_skip'] != 12):
         raise ValueError('Invalid model-free replay/learning settings.')
+    if ('updates_per_step' in s and (type(s['updates_per_step']) is not int or s['updates_per_step'] < 1)):
+        raise ValueError('updates_per_step must be a positive integer.')
     if ('epsilon_decay_decisions' in s and (type(s['epsilon_decay_decisions']) is not int
             or s['epsilon_decay_decisions'] < 1 or not np.isfinite(s.get('epsilon_start', 1.))
             or not s['epsilon'] <= s.get('epsilon_start', 1.) <= 1)):
@@ -55,9 +58,10 @@ def prepare_dqn(config, resume=None):
         raise MemoryError('Configured frame replay exceeds its memory budget/current RAM headroom.')
     torch.set_num_threads(config['training']['torch_threads'])
     signature = replay_signature(config)
+    amp = bool(config['training'].get('amp', False))
     if resume:
-        return DistributionalAgent.load(resume, signature, s, parameters, config['training']['device'])
-    return (DistributionalAgent(signature, s, config['training']['device'], config['training']['seed']),
+        return DistributionalAgent.load(resume, signature, s, parameters, config['training']['device'], amp=amp)
+    return (DistributionalAgent(signature, s, config['training']['device'], config['training']['seed'], amp=amp),
             PrioritizedFrames(**parameters, seed=config['training']['seed']))
 
 
@@ -242,18 +246,9 @@ def train_dqn(config, steps, resume=None, max_seconds=None, deadline_utc=None):
     try:
         require_memory_headroom()
         shape = (config['environment']['frame_stack'], config['environment']['image_size'], config['environment']['image_size'])
-        vector = MeasuredSubprocVecEnv([LeanWorkerFactory(config, i, str(run)) for i in range(workers)],
-                                      shape, shared=False, receive_order='ordered', timeout=config['parallel']['worker_timeout'],
-                                      lean=True)
-        vector.seed(config['training']['seed'] + agent.real_decisions)
-        observation = vector.reset()
-        current = [replay.add_frame(image[-1]) for image in observation['image']]
-        assisted = [i.get('start_kind') in ('curriculum', 'frontier') for i in vector.reset_infos]
-        for index in range(workers):
-            schedule(index, vector.reset_infos[index])
-        tick, deferred = 0, 0
-        # Optional actor/learner overlap: updates owed by the previous tick run while emulators step.
-        overlap = config['parallel'].get('overlap_learning', False)
+        async_mode = bool(config['parallel'].get('async_collection', False))
+        updates_per_step = int(agent.settings.get('updates_per_step', 1))
+        factories = [LeanWorkerFactory(config, i, str(run)) for i in range(workers)]
 
         def run_updates(count):
             nonlocal metrics, visual_probe
@@ -264,125 +259,241 @@ def train_dqn(config, steps, resume=None, max_seconds=None, deadline_utc=None):
                         visual_probe = {'weights_changed': not torch.equal(visual_before, visual_parameter.detach()),
                             'gradient_l2': float(visual_parameter.grad.norm()) if visual_parameter.grad is not None else None,
                             'source_optimizer_updates': start_updates, 'observed_optimizer_updates': agent.updates}
-        publish()
-        while agent.real_decisions < initial + steps and not (run / 'STOP').exists():
-            if deadline is not None and time.time() >= deadline:
-                stop_reason = 'scheduled_deadline'
-                break
-            if max_seconds is not None and time.perf_counter() - started >= max_seconds:
-                stop_reason = 'wall_clock_budget'
-                break
-            policy_updates = agent.updates
+
+        def choose_actions(batch_obs, worker_indices):
             with profiler.measure('policy_inference'):
-                actions, actions_metrics = agent.act(observation, epsilon_override=exploration)
-                if any(probe):
-                    greedy, _ = agent.act(observation, evaluate=True)
-                    mask = np.asarray(probe)
-                    actions[mask] = greedy[mask]
-            # Episode-level label (outcome accounting) versus per-decision label (margin loss).
-            script, probed, demonstrated = list(scripted), list(probe), [False] * workers
-            for index in range(workers):
+                chosen, act_metrics = agent.act(batch_obs, epsilon_override=exploration)
+                probed_mask = [probe[i] for i in worker_indices]
+                if any(probed_mask):
+                    greedy, _ = agent.act(batch_obs, evaluate=True)
+                    mask = np.asarray(probed_mask)
+                    chosen[mask] = greedy[mask]
+            script_flags, probe_flags, demo_flags = [], [], []
+            for pos, index in enumerate(worker_indices):
+                script_flags.append(scripted[index])
+                probe_flags.append(probe[index])
+                demo_now = False
                 if scripted[index]:
                     sequence = script_sequence[index]
                     if script_step[index] < script_length[index]:
-                        actions[index] = sequence[script_step[index]]
-                        demonstrated[index] = True
+                        chosen[pos] = sequence[script_step[index]]
+                        demo_now = True
                     script_step[index] += 1  # After the sequence, the policy continues the episode.
-            counts += np.bincount(actions, minlength=len(counts))
-            if overlap:
-                vector.step_async(actions)
-                run_updates(deferred)
-                deferred = 0
-                with profiler.measure('emulator_collection'):
-                    next_observation, rewards, done, infos = vector.step_wait()
-            else:
-                with profiler.measure('emulator_collection'):
-                    next_observation, rewards, done, infos = vector.step(actions)
-            agent.real_decisions += workers
-            ledger.write(json.dumps({'real_before_action': agent.real_decisions - workers,
-                'policy_optimizer_updates': policy_updates, 'actions': actions.tolist(),
-                'worker_episodes': [i['worker_episode'] for i in infos],
-                'episode_steps': [i['episode_step'] for i in infos], 'scripted': script, 'probed': probed,
-                'demonstrated': demonstrated}) + '\n')
+                demo_flags.append(demo_now)
+            counts[:] += np.bincount(chosen, minlength=len(counts))
+            return chosen, act_metrics, script_flags, probe_flags, demo_flags
+
+        def record_transition(index, prev_obs_scenario, action, reward, done_flag, info, next_obs_item,
+                              reset_info_item, script_flag, probe_flag, demo_flag):
+            nonlocal full_stars, assisted_stars, deaths, damage, episode_counts
+            nonlocal scripted_stars, scripted_episodes, probe_stars, probe_episodes
+            terminal = bool(done_flag and not info.get('TimeLimit.truncated', False))
+            successor = info['terminal_observation'] if done_flag else next_obs_item
+            next_frame = replay.add_frame(successor['image'][-1], current[index])
+            replay.append(index, current[index], int(action), float(reward), next_frame,
+                          int(prev_obs_scenario.argmax()), terminal, bool(done_flag), assisted[index], demo_flag)
+            current[index] = (replay.add_frame(next_obs_item['image'][-1]) if done_flag else next_frame)
+            damage += int(info.get('health_lost', 0)) if not info.get('dead') and not info.get('complete') else 0
+            if done_flag:
+                name, kind = info['variation'], info['start_kind']
+                star = info.get('complete') and not info.get('dead') and info['scene_nerve'] in PROFILES[game_id(config)].complete
+                if script_flag:
+                    kind = 'scripted_demonstration'
+                    scripted_stars += int(bool(star))
+                    scripted_episodes += 1
+                elif probe_flag:
+                    kind = 'frontier_probe'
+                    probe_stars += int(bool(star))
+                    probe_episodes += 1
+                    backward.record_probe(info['frontier_state'], bool(star), agent.real_decisions)
+                full_stars += int(bool(star) and kind == 'full_start')
+                assisted_stars += int(bool(star) and kind in ('curriculum', 'frontier'))
+                if backward is not None and kind == 'curriculum':
+                    backward.record(info['frontier_state'], bool(star), agent.real_decisions)
+                deaths += int(info.get('dead', False))
+                episode_counts += 1
+                key = f'{name}/{kind}'
+                attempt = agent.attempts.setdefault(key, {'completed': 0, 'ram_stars': 0, 'deaths': 0,
+                    'timeouts': 0, 'best_opening_advance': 0., 'recent_opening_advances': []})
+                advance = float(info.get('start_relative_route_progress') or 0)
+                attempt['completed'] += 1
+                attempt['ram_stars'] += int(bool(star))
+                attempt['deaths'] += int(bool(info.get('dead')))
+                attempt['timeouts'] += int(not info.get('dead') and not star)
+                attempt['best_opening_advance'] = max(attempt['best_opening_advance'], advance)
+                attempt['recent_opening_advances'] = (attempt['recent_opening_advances'] + [advance])[-100:]
+                handed = {'script_prefix': script_length[index]} if script_flag else {}
+                attempts_ledger.write(json.dumps({'mission': name, 'start_kind': kind, **handed,
+                    'attempt': attempt['completed'], 'worker': index, 'worker_episode': info['worker_episode'],
+                    'real_decisions': agent.real_decisions, 'optimizer_updates': agent.updates,
+                    'ram_star': bool(star), 'goal_reached': bool(info.get('goal_reached')), 'dead': bool(info.get('dead')),
+                    'opening_advance': advance, 'purple_coins_best': info.get('purple_coins_best'),
+                    'return': float(info['episode']['r']), 'decisions': int(info['episode']['l'])}) + '\n')
+                for metric_key, value in {'return': info['episode']['r'], 'decisions': info['episode']['l'],
+                    'ram_star': bool(star), 'opening_advance': info.get('start_relative_route_progress') or 0,
+                    **({'purple_coins_best': info['purple_coins_best']}
+                       if info.get('purple_coins_best') is not None else {})}.items():
+                    writer.add_scalar(f'episodes/{name}/{kind}/{metric_key}', value, agent.real_decisions)
+                    writer.add_scalar(f'attempt_axis/{name}/{kind}/{metric_key}', value, attempt['completed'])
+                writer.add_scalar(f'attempt_axis/{name}/{kind}/mean_opening_last100',
+                    np.mean(attempt['recent_opening_advances']), attempt['completed'])
+                assisted[index] = reset_info_item.get('start_kind') in ('curriculum', 'frontier')
+                schedule(index, reset_info_item)
+
+        if async_mode:
+            vector = AsyncSubprocCollector(factories, timeout=config['parallel']['worker_timeout'])
+            vector.seed(config['training']['seed'] + agent.real_decisions)
+            obs_list, reset_infos = vector.reset()
+            current = [replay.add_frame(obs['image'][-1]) for obs in obs_list]
+            assisted = [info.get('start_kind') in ('curriculum', 'frontier') for info in reset_infos]
             for index in range(workers):
-                info = infos[index]
-                terminal = bool(done[index] and not info.get('TimeLimit.truncated', False))
-                successor = info['terminal_observation'] if done[index] else {
-                    k: v[index] for k, v in next_observation.items()}
-                next_frame = replay.add_frame(successor['image'][-1], current[index])
-                replay.append(index, current[index], int(actions[index]), float(rewards[index]), next_frame,
-                              int(observation['scenario'][index].argmax()), terminal, bool(done[index]), assisted[index],
-                              demonstrated[index])
-                current[index] = (replay.add_frame(next_observation['image'][index, -1]) if done[index] else next_frame)
-                damage += int(info.get('health_lost', 0)) if not info.get('dead') and not info.get('complete') else 0
-                if done[index]:
-                    name, kind = info['variation'], info['start_kind']
-                    star = info.get('complete') and not info.get('dead') and info['scene_nerve'] in PROFILES[game_id(config)].complete
-                    if script[index]:
-                        kind = 'scripted_demonstration'
-                        scripted_stars += int(bool(star))
-                        scripted_episodes += 1
-                    elif probed[index]:
-                        kind = 'frontier_probe'
-                        probe_stars += int(bool(star))
-                        probe_episodes += 1
-                        backward.record_probe(info['frontier_state'], bool(star), agent.real_decisions)
-                    full_stars += int(bool(star) and kind == 'full_start')
-                    assisted_stars += int(bool(star) and kind in ('curriculum', 'frontier'))
-                    if backward is not None and kind == 'curriculum':
-                        backward.record(info['frontier_state'], bool(star), agent.real_decisions)
-                    deaths += int(info.get('dead', False))
-                    episode_counts += 1
-                    key = f'{name}/{kind}'
-                    attempt = agent.attempts.setdefault(key, {'completed': 0, 'ram_stars': 0, 'deaths': 0,
-                        'timeouts': 0, 'best_opening_advance': 0., 'recent_opening_advances': []})
-                    advance = float(info.get('start_relative_route_progress') or 0)
-                    attempt['completed'] += 1
-                    attempt['ram_stars'] += int(bool(star))
-                    attempt['deaths'] += int(bool(info.get('dead')))
-                    attempt['timeouts'] += int(not info.get('dead') and not star)
-                    attempt['best_opening_advance'] = max(attempt['best_opening_advance'], advance)
-                    attempt['recent_opening_advances'] = (attempt['recent_opening_advances'] + [advance])[-100:]
-                    handed = {'script_prefix': script_length[index]} if script[index] else {}
-                    attempts_ledger.write(json.dumps({'mission': name, 'start_kind': kind, **handed,
-                        'attempt': attempt['completed'], 'worker': index, 'worker_episode': info['worker_episode'],
-                        'real_decisions': agent.real_decisions, 'optimizer_updates': agent.updates,
-                        'ram_star': bool(star), 'goal_reached': bool(info.get('goal_reached')), 'dead': bool(info.get('dead')),
-                        'opening_advance': advance, 'purple_coins_best': info.get('purple_coins_best'),
-                        'return': float(info['episode']['r']), 'decisions': int(info['episode']['l'])}) + '\n')
-                    for key, value in {'return': info['episode']['r'], 'decisions': info['episode']['l'],
-                        'ram_star': bool(star), 'opening_advance': info.get('start_relative_route_progress') or 0,
-                        **({'purple_coins_best': info['purple_coins_best']}
-                           if info.get('purple_coins_best') is not None else {})}.items():
-                        writer.add_scalar(f'episodes/{name}/{kind}/{key}', value, agent.real_decisions)
-                        writer.add_scalar(f'attempt_axis/{name}/{kind}/{key}', value, attempt['completed'])
-                    writer.add_scalar(f'attempt_axis/{name}/{kind}/mean_opening_last100',
-                        np.mean(attempt['recent_opening_advances']), attempt['completed'])
-                    assisted[index] = vector.reset_infos[index].get('start_kind') in ('curriculum', 'frontier')
-                    schedule(index, vector.reset_infos[index])
-            observation = next_observation
-            # Real-decision interval, independent of vector width.
-            due = agent.real_decisions // agent.settings['train_every'] - (agent.real_decisions - workers) // agent.settings['train_every']
-            if replay.size >= agent.settings['learning_starts']:
-                if overlap:
-                    deferred = due
-                else:
+                schedule(index, reset_infos[index])
+            infos = [{} for _ in range(workers)]
+            publish()
+            # Dispatch initial actions for all workers without waiting on a shared barrier.
+            init_batch = {'image': np.stack([o['image'] for o in obs_list]),
+                          'scenario': np.stack([o['scenario'] for o in obs_list])}
+            init_actions, actions_metrics, init_script, init_probe, init_demo = choose_actions(
+                init_batch, list(range(workers)))
+            in_flight_meta = {}
+            for index in range(workers):
+                in_flight_meta[index] = (agent.updates, int(init_actions[index]), obs_list[index]['scenario'],
+                                         init_script[index], init_probe[index], init_demo[index])
+                vector.step_worker_async(index, int(init_actions[index]))
+            tick = 0
+            while agent.real_decisions < initial + steps and not (run / 'STOP').exists():
+                if deadline is not None and time.time() >= deadline:
+                    stop_reason = 'scheduled_deadline'
+                    break
+                if max_seconds is not None and time.perf_counter() - started >= max_seconds:
+                    stop_reason = 'wall_clock_budget'
+                    break
+                with profiler.measure('emulator_collection'):
+                    ready_items = vector.wait_ready()
+                # Process up to remaining decision budget cleanly.
+                remaining_budget = initial + steps - agent.real_decisions
+                if len(ready_items) > remaining_budget:
+                    ready_items = ready_items[:remaining_budget]
+                ready_indices = [item[0] for item in ready_items]
+                before_decisions = agent.real_decisions
+                agent.real_decisions += len(ready_items)
+                # Record transitions and update per-worker state first so schedules reflect resets.
+                ledger_actions, ledger_episodes, ledger_steps = [], [], []
+                ledger_script, ledger_probe, ledger_demo, ledger_updates = [], [], [], []
+                for index, next_obs_item, reward, done_flag, info, reset_info_item in ready_items:
+                    pol_upd, act, prev_scen, s_flag, p_flag, d_flag = in_flight_meta.pop(index)
+                    infos[index] = info
+                    obs_list[index] = next_obs_item
+                    record_transition(index, prev_scen, act, reward, done_flag, info, next_obs_item,
+                                      reset_info_item, s_flag, p_flag, d_flag)
+                    ledger_actions.append(act)
+                    ledger_episodes.append(info['worker_episode'])
+                    ledger_steps.append(info['episode_step'])
+                    ledger_script.append(s_flag)
+                    ledger_probe.append(p_flag)
+                    ledger_demo.append(d_flag)
+                    ledger_updates.append(pol_upd)
+                ledger.write(json.dumps({'real_before_action': before_decisions,
+                    'workers': ready_indices, 'policy_optimizer_updates': ledger_updates,
+                    'actions': ledger_actions, 'worker_episodes': ledger_episodes,
+                    'episode_steps': ledger_steps, 'scripted': ledger_script,
+                    'probed': ledger_probe, 'demonstrated': ledger_demo}) + '\n')
+                # Re-dispatch ready workers immediately so emulators run while learner updates.
+                if agent.real_decisions < initial + steps and not (run / 'STOP').exists():
+                    next_batch = {'image': np.stack([obs_list[i]['image'] for i in ready_indices]),
+                                  'scenario': np.stack([obs_list[i]['scenario'] for i in ready_indices])}
+                    next_actions, actions_metrics, n_script, n_probe, n_demo = choose_actions(
+                        next_batch, ready_indices)
+                    for pos, index in enumerate(ready_indices):
+                        in_flight_meta[index] = (agent.updates, int(next_actions[pos]), obs_list[index]['scenario'],
+                                                 n_script[pos], n_probe[pos], n_demo[pos])
+                        vector.step_worker_async(index, int(next_actions[pos]))
+                due = ((agent.real_decisions // agent.settings['train_every']
+                        - before_decisions // agent.settings['train_every']) * updates_per_step)
+                if replay.size >= agent.settings['learning_starts'] and due > 0:
                     run_updates(due)
-            tick += 1
-            if tick % 64 == 0:
-                assert all(np.array_equal(replay.observation(current[i]), observation['image'][i]) for i in range(workers))
-                writer.add_image('observations/actual_four_frame_stack', np.concatenate(observation['image'][0], axis=1),
-                                 agent.real_decisions, dataformats='HW')
-                publish()
-                ledger.flush()
-                attempts_ledger.flush()
-                memory_guard_snapshot = memory_snapshot()
-                if not memory_safe(memory_guard_snapshot, physical_reserve_bytes=physical_reserve):
-                    stop_reason = 'memory_pressure'
+                tick += 1
+                if tick % 64 == 0:
+                    assert all(np.array_equal(replay.observation(current[i]), obs_list[i]['image']) for i in range(workers))
+                    writer.add_image('observations/actual_four_frame_stack', np.concatenate(obs_list[0]['image'], axis=1),
+                                     agent.real_decisions, dataformats='HW')
+                    publish()
+                    ledger.flush()
+                    attempts_ledger.flush()
+                    memory_guard_snapshot = memory_snapshot()
+                    if not memory_safe(memory_guard_snapshot, physical_reserve_bytes=physical_reserve):
+                        stop_reason = 'memory_pressure'
+                        break
+                    if not disk_safe(disk_snapshot(config)):
+                        stop_reason = 'disk_pressure'
+                        break
+        else:
+            vector = MeasuredSubprocVecEnv(factories, shape, shared=False, receive_order='ordered',
+                                           timeout=config['parallel']['worker_timeout'], lean=True)
+            vector.seed(config['training']['seed'] + agent.real_decisions)
+            observation = vector.reset()
+            current = [replay.add_frame(image[-1]) for image in observation['image']]
+            assisted = [i.get('start_kind') in ('curriculum', 'frontier') for i in vector.reset_infos]
+            for index in range(workers):
+                schedule(index, vector.reset_infos[index])
+            tick, deferred = 0, 0
+            # Optional actor/learner overlap: updates owed by the previous tick run while emulators step.
+            overlap = config['parallel'].get('overlap_learning', False)
+            publish()
+            while agent.real_decisions < initial + steps and not (run / 'STOP').exists():
+                if deadline is not None and time.time() >= deadline:
+                    stop_reason = 'scheduled_deadline'
                     break
-                if not disk_safe(disk_snapshot(config)):
-                    stop_reason = 'disk_pressure'
+                if max_seconds is not None and time.perf_counter() - started >= max_seconds:
+                    stop_reason = 'wall_clock_budget'
                     break
+                policy_updates = agent.updates
+                actions, actions_metrics, script, probed, demonstrated = choose_actions(
+                    observation, list(range(workers)))
+                if overlap:
+                    vector.step_async(actions)
+                    run_updates(deferred)
+                    deferred = 0
+                    with profiler.measure('emulator_collection'):
+                        next_observation, rewards, done, infos = vector.step_wait()
+                else:
+                    with profiler.measure('emulator_collection'):
+                        next_observation, rewards, done, infos = vector.step(actions)
+                agent.real_decisions += workers
+                ledger.write(json.dumps({'real_before_action': agent.real_decisions - workers,
+                    'policy_optimizer_updates': policy_updates, 'actions': actions.tolist(),
+                    'worker_episodes': [i['worker_episode'] for i in infos],
+                    'episode_steps': [i['episode_step'] for i in infos], 'scripted': script, 'probed': probed,
+                    'demonstrated': demonstrated}) + '\n')
+                for index in range(workers):
+                    next_obs_item = {k: v[index] for k, v in next_observation.items()}
+                    record_transition(index, observation['scenario'][index], int(actions[index]),
+                                      float(rewards[index]), bool(done[index]), infos[index], next_obs_item,
+                                      vector.reset_infos[index], script[index], probed[index], demonstrated[index])
+                observation = next_observation
+                # Real-decision interval, independent of vector width.
+                due = ((agent.real_decisions // agent.settings['train_every']
+                        - (agent.real_decisions - workers) // agent.settings['train_every']) * updates_per_step)
+                if replay.size >= agent.settings['learning_starts']:
+                    if overlap:
+                        deferred = due
+                    else:
+                        run_updates(due)
+                tick += 1
+                if tick % 64 == 0:
+                    assert all(np.array_equal(replay.observation(current[i]), observation['image'][i]) for i in range(workers))
+                    writer.add_image('observations/actual_four_frame_stack', np.concatenate(observation['image'][0], axis=1),
+                                     agent.real_decisions, dataformats='HW')
+                    publish()
+                    ledger.flush()
+                    attempts_ledger.flush()
+                    memory_guard_snapshot = memory_snapshot()
+                    if not memory_safe(memory_guard_snapshot, physical_reserve_bytes=physical_reserve):
+                        stop_reason = 'memory_pressure'
+                        break
+                    if not disk_safe(disk_snapshot(config)):
+                        stop_reason = 'disk_pressure'
+                        break
         state = 'stopped' if (run / 'STOP').exists() or stop_reason in ('memory_pressure', 'disk_pressure') else 'completed'
         stop_reason = stop_reason or ('owner_stop' if state == 'stopped' else 'decision_budget')
     except KeyboardInterrupt:

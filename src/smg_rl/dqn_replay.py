@@ -70,6 +70,19 @@ class PrioritizedFrames:
                 identity = previous
         return np.stack(frames[::-1])
 
+    def _observations_batch(self, identities):
+        ids = np.asarray(identities, dtype=np.int64)
+        slots = np.empty((len(ids), self.stack), dtype=np.int64)
+        current = ids.copy()
+        for k in range(self.stack - 1, -1, -1):
+            slot = current % self.frame_capacity
+            if np.any((current < 0) | (self.frame_ids[slot] != current)):
+                raise ValueError('Stale frame generation; reset rather than crossing overwritten history.')
+            slots[:, k] = slot
+            prev = self.previous[slot]
+            current = np.where(prev >= 0, prev, current)
+        return self.frames[slots]
+
     def _priority(self, index, value):
         weight = value ** self.alpha
         node = self.base + int(index)
@@ -132,23 +145,22 @@ class PrioritizedFrames:
     def sample(self, batch_size, beta):
         if self.size == 0 or batch_size < 1 or not 0 <= beta <= 1:
             raise ValueError('Need nonempty replay, positive batch and valid importance exponent.')
-        points = (np.arange(batch_size) + self.rng.random(batch_size)) * self.tree[1] / batch_size
-        indices = []
-        for value in points:
-            node = 1
-            while node < self.base:
-                if value < self.tree[2 * node]:
-                    node *= 2
-                else:
-                    value -= self.tree[2 * node]
-                    node = 2 * node + 1
-            indices.append(node - self.base)
-        indices = np.asarray(indices)
-        probability = self.tree[self.base + indices] / self.tree[1]
-        minimum = self.minimum[1] / self.tree[1]
+        total = self.tree[1]
+        points = (np.arange(batch_size, dtype=np.float64) + self.rng.random(batch_size)) * total / batch_size
+        nodes = np.ones(batch_size, dtype=np.int64)
+        remaining = points
+        for _ in range(self.base.bit_length() - 1):
+            left = nodes << 1
+            left_values = self.tree[left]
+            go_right = remaining >= left_values
+            remaining = np.where(go_right, remaining - left_values, remaining)
+            nodes = left + go_right.astype(np.int64)
+        indices = nodes - self.base
+        probability = self.tree[self.base + indices] / total
+        minimum = self.minimum[1] / total
         weights = (probability / minimum) ** (-beta)
-        return {'images': np.stack([self.observation(i) for i in self.arrays['state'][indices]]),
-                'next_images': np.stack([self.observation(i) for i in self.arrays['next'][indices]]),
+        return {'images': self._observations_batch(self.arrays['state'][indices]),
+                'next_images': self._observations_batch(self.arrays['next'][indices]),
                 **{k: v[indices] for k, v in self.arrays.items()},
                 'weights': weights.astype(np.float32), 'indices': indices}
 

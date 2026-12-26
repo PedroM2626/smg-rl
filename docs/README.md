@@ -69,6 +69,7 @@ evidence, not dashboards. World-model snapshots and final stop are in the
 | Protocol v2, curiosity batches, bounded exploration, and the stagnation audit | [Optimization revision](optimization-v2.md) |
 | Historical protocol v3, event wakeups, native preprocessing, and worker barrier profiling | [Native pipeline and collection](optimization-v3.md) |
 | Vulkan comparison, dependency audit, transactional checkpoint pairs and bounded recovery | [Renderer and security revision](optimization-v4.md), [security policy](../SECURITY.md) |
+| Vectorized replay, CUDA learner optimization, barrier-free async collection and DrQ/UTD sample efficiency | [Learner, async collector and sample-efficiency revision](optimization-v5.md) |
 | Hidden rendering, isolated inputs, CUDA, timing, and throughput | [Background training](background-training.md) |
 | Two learners, resource measurements, status, and cross-game reports | [Concurrent training](concurrent-training.md) |
 | Health penalties, checkpoint recovery, and measured damage evidence | [Damage and recovery](damage-and-recovery.md) |

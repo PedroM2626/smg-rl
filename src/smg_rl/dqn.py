@@ -14,21 +14,36 @@ from smg_rl.distributional import (
     categorical_projection,
     munchausen_terms,
     quantile_huber,
+    random_shift,
 )
 from smg_rl.dqn_replay import PrioritizedFrames
 
 
 class DistributionalAgent:
-    def __init__(self, signature, settings, device='cpu', seed=42):
+    def __init__(self, signature, settings, device='cpu', seed=42, amp=False):
         self.signature, self.settings, self.device = signature, settings, torch.device(device)
+        self.amp = bool(amp) and self.device.type == 'cuda'
+        if self.device.type == 'cuda':
+            torch.backends.cudnn.benchmark = True
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.allow_tf32 = True
         torch.manual_seed(seed)
         self.online = DistributionalQ(signature, settings).to(self.device)
         self.target = deepcopy(self.online).requires_grad_(False)
+        self._online_params = tuple(self.online.parameters())
+        self._target_params = tuple(self.target.parameters())
+        self._rows_cache = {}
         decay = settings.get('weight_decay')
         optimizer = torch.optim.Adam if decay is None else torch.optim.AdamW
         extra = {} if decay is None else {'weight_decay': float(decay)}
+        if self.device.type == 'cuda':
+            extra['fused'] = True
         self.optimizer = optimizer(self.online.parameters(), lr=settings['learning_rate'],
                                    eps=settings.get('adam_epsilon', .00015), **extra)
+        shift_pad = settings.get('random_shift_pad', 0)
+        if type(shift_pad) is not int or not 0 <= shift_pad < signature['image_size'] // 4:
+            raise ValueError('random_shift_pad must be a non-negative integer smaller than a quarter of image_size.')
+        self.random_shift_pad = shift_pad
         munchausen = settings.get('munchausen')
         if munchausen is not None and settings['algorithm'] != 'iqn':
             raise ValueError('The Munchausen bonus is implemented for the iqn algorithm only.')
@@ -58,6 +73,19 @@ class DistributionalAgent:
         start = self.settings.get('epsilon_start', 1.)
         return start + fraction * (self.settings['epsilon'] - start)
 
+    def _rows(self, length):
+        rows = self._rows_cache.get(length)
+        if rows is None:
+            rows = torch.arange(length, device=self.device)
+            self._rows_cache[length] = rows
+        return rows
+
+    def _to_device(self, array):
+        tensor = torch.from_numpy(np.ascontiguousarray(array))
+        if self.device.type == 'cuda':
+            return tensor.pin_memory().to(self.device, non_blocking=True)
+        return tensor.to(self.device)
+
     @torch.no_grad()
     def act(self, observation, evaluate=False, return_values=False, epsilon_override=None):
         images = torch.as_tensor(observation['image'], device=self.device)
@@ -65,16 +93,19 @@ class DistributionalAgent:
         self.online.train(not evaluate)
         if not evaluate:
             self.online.reset_noise()
-        values = self.online.expected(images, scenario, self.settings['quantiles'], deterministic=evaluate)
-        actions = values.argmax(-1).cpu().numpy()
+        with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.amp):
+            values = self.online.expected(images, scenario, self.settings['quantiles'], deterministic=evaluate)
+        values_fp32 = values.float()
+        actions = values_fp32.argmax(-1).cpu().numpy()
         epsilon = self.epsilon(evaluate) if epsilon_override is None else float(epsilon_override)
         if not np.isfinite(epsilon) or not 0 <= epsilon <= 1:
             raise ValueError('Evaluation epsilon must be finite and between zero and one.')
         random = self.rng.random(len(actions)) < epsilon
         actions[random] = self.rng.integers(len(self.signature['action_names']), size=int(random.sum()))
-        metrics = {'q_mean': float(values.mean()), 'q_max': float(values.max()), 'epsilon': epsilon}
+        stats = torch.stack((values_fp32.mean(), values_fp32.max())).cpu().tolist()
+        metrics = {'q_mean': stats[0], 'q_max': stats[1], 'epsilon': epsilon}
         if return_values:
-            metrics['q_values'] = values.cpu().numpy()
+            metrics['q_values'] = values_fp32.cpu().numpy()
             metrics['epsilon_random_mask'] = random.copy()
         return actions, metrics
 
@@ -83,46 +114,61 @@ class DistributionalAgent:
         beta = min(1., settings['beta_start'] + (1 - settings['beta_start']) *
                    self.real_decisions / settings['beta_steps'])
         batch = replay.sample(settings['batch_size'], beta)
-        arrays = {k: torch.as_tensor(v, device=self.device) for k, v in batch.items() if k != 'indices'}
+        arrays = {k: self._to_device(v) for k, v in batch.items() if k != 'indices'}
         scenario = torch.nn.functional.one_hot(arrays['scenario'], len(self.signature['scenario_names'])).float()
         images, successor = arrays['images'], arrays['next_images']
+        if self.random_shift_pad > 0:
+            images = random_shift(images, self.random_shift_pad)
+            successor = random_shift(successor, self.random_shift_pad)
         actions, rewards, discounts = arrays['action'], arrays['reward'], arrays['discount']
-        rows = torch.arange(len(images), device=self.device)
+        batch_len = len(images)
+        rows = self._rows(batch_len)
         self.online.train()
         self.target.train()  # Independent factorized noise; target parameters have no gradients.
         self.online.reset_noise()
         self.target.reset_noise()
         metrics = {}
+        scalar_tensors = {}
         if settings['algorithm'] == 'rainbow':
             with torch.no_grad():
-                selected = self.online.expected(successor, scenario).argmax(-1)  # Double selection.
-                distribution = self.target(successor, scenario).softmax(-1)[rows, selected]
+                with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.amp):
+                    selected = self.online.expected(successor, scenario).float().argmax(-1)  # Double selection.
+                    distribution = self.target(successor, scenario).float().softmax(-1)[rows, selected]
                 target = categorical_projection(distribution, rewards, discounts, self.online.support)
                 unbounded = rewards[:, None] + discounts[:, None] * self.online.support
-                metrics['support_clipped_mass'] = float((distribution * (
-                    (unbounded < self.online.support[0]) | (unbounded > self.online.support[-1]))).sum(-1).mean())
-            predicted = self.online(images, scenario).log_softmax(-1)[rows, actions]
+                scalar_tensors['support_clipped_mass'] = (distribution * (
+                    (unbounded < self.online.support[0]) | (unbounded > self.online.support[-1]))).sum(-1).mean()
+            with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.amp):
+                predicted = self.online(images, scenario).float().log_softmax(-1)[rows, actions]
             per_sample = -(target * predicted).sum(-1)
             priority = (target * (target.clamp_min(1e-8).log() - predicted.detach())).sum(-1).clamp_min(0)
         else:
             count = settings['quantiles']
             munchausen = settings.get('munchausen')
             with torch.no_grad():
-                target_taus = torch.rand(len(images), count, device=self.device)
-                next_values = self.target(successor, scenario, target_taus)
                 if munchausen is None:
-                    selected = self.online.expected(successor, scenario, count).argmax(-1)
+                    target_taus = torch.rand(batch_len, count, device=self.device)
+                    with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.amp):
+                        next_values = self.target(successor, scenario, target_taus).float()
+                        selected = self.online.expected(successor, scenario, count).float().argmax(-1)
                     next_values = next_values.gather(-1, selected[:, None, None].expand(-1, count, 1)).squeeze(-1)
                     target = rewards[:, None] + discounts[:, None] * next_values
                 else:
-                    current = self.target(images, scenario, torch.rand(len(images), count, device=self.device)).mean(1)
-                    bonus, soft = munchausen_terms(current, next_values, actions, munchausen['alpha'],
-                                                   munchausen['tau'], munchausen['floor'])
+                    # Single batched target forward pass for both current and successor observations.
+                    both_images = torch.cat((images, successor), dim=0)
+                    both_scenario = torch.cat((scenario, scenario), dim=0)
+                    both_taus = torch.rand(2 * batch_len, count, device=self.device)
+                    with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.amp):
+                        both_values = self.target(both_images, both_scenario, both_taus).float()
+                    current_values, next_values = both_values.chunk(2, dim=0)
+                    bonus, soft = munchausen_terms(current_values.mean(1), next_values, actions,
+                                                   munchausen['alpha'], munchausen['tau'], munchausen['floor'])
                     target = (rewards + bonus)[:, None] + discounts[:, None] * soft
-                    metrics['munchausen_bonus'] = float(bonus.mean())
-            taus = torch.rand(len(images), count, device=self.device)
-            predicted = self.online(images, scenario, taus).gather(
-                -1, actions[:, None, None].expand(-1, count, 1)).squeeze(-1)
+                    scalar_tensors['munchausen_bonus'] = bonus.mean()
+            taus = torch.rand(batch_len, count, device=self.device)
+            with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.amp):
+                predicted = self.online(images, scenario, taus).float().gather(
+                    -1, actions[:, None, None].expand(-1, count, 1)).squeeze(-1)
             per_sample = quantile_huber(predicted, target, taus)
             priority = (target[:, None] - predicted.detach()[:, :, None]).abs().mean((1, 2))
         loss = (per_sample * arrays['weights']).mean()
@@ -130,21 +176,33 @@ class DistributionalAgent:
         if demonstration_margin and demo is not None and bool(demo.any()):
             # DQfD large-margin loss on scripted demonstration rows only: the demonstrated label
             # must exceed every other label by the margin. Its outcome is never success accounting.
-            values = (self.online.expected(images, scenario) if settings['algorithm'] == 'rainbow'
-                      else self.online.expected(images, scenario, settings['quantiles']))
+            with torch.amp.autocast('cuda', dtype=torch.bfloat16, enabled=self.amp):
+                values = (self.online.expected(images, scenario).float() if settings['algorithm'] == 'rainbow'
+                          else self.online.expected(images, scenario, settings['quantiles']).float())
             margins = torch.full_like(values, float(demonstration_margin))
             margins[rows, actions] = 0.
             supervised = (values + margins).max(-1).values - values[rows, actions]
-            metrics['demonstration_margin_loss'] = float(supervised[demo].mean().detach())
+            scalar_tensors['demonstration_margin_loss'] = supervised[demo].mean().detach()
             metrics['demonstration_rows'] = int(demo.sum())
             loss = loss + supervised[demo].mean()
-        if not torch.isfinite(loss):
-            raise FloatingPointError('Nonfinite distributional Q loss.')
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
         norm = torch.nn.utils.clip_grad_norm_(self.online.parameters(), settings['max_grad_norm'], error_if_nonfinite=True)
         self.optimizer.step()
-        replay.priorities(batch['indices'], priority.detach().cpu().numpy() + settings['priority_epsilon'])
+        priority_np = priority.detach().cpu().numpy() + settings['priority_epsilon']
+        scalar_tensors.update(
+            loss=loss.detach(),
+            gradient_norm=norm.detach() if isinstance(norm, torch.Tensor) else torch.tensor(float(norm), device=self.device),
+            mean_priority=priority.detach().mean(),
+            effective_sample_size=arrays['weights'].sum().square() / arrays['weights'].square().sum(),
+        )
+        scalar_keys = list(scalar_tensors)
+        scalar_values = torch.stack([scalar_tensors[k].float() for k in scalar_keys]).cpu().tolist()
+        for key, value in zip(scalar_keys, scalar_values):
+            metrics[key] = value
+        if not np.isfinite(metrics['loss']):
+            raise FloatingPointError('Nonfinite distributional Q loss.')
+        replay.priorities(batch['indices'], priority_np)
         self.updates += 1
         resets = settings.get('reset')
         if resets and self.updates % resets['interval'] == 0:
@@ -153,15 +211,12 @@ class DistributionalAgent:
         soft_tau = settings.get('target_soft_tau')
         if soft_tau is not None:
             with torch.no_grad():
-                for target, online in zip(self.target.parameters(), self.online.parameters()):
-                    target.lerp_(online, float(soft_tau))
+                torch._foreach_lerp_(self._target_params, self._online_params, float(soft_tau))
             self.target_updates += 1
         elif self.updates % settings['target_update_interval'] == 0:
             self.target.load_state_dict(self.online.state_dict())
             self.target_updates += 1
-        metrics.update(loss=float(loss.detach()), gradient_norm=float(norm), beta=beta,
-                       mean_priority=float(priority.detach().mean()),
-                       effective_sample_size=float(arrays['weights'].sum().square() / arrays['weights'].square().sum()))
+        metrics['beta'] = beta
         return metrics
 
     @torch.no_grad()
@@ -215,14 +270,14 @@ class DistributionalAgent:
         return result
 
     @classmethod
-    def load(cls, folder, signature, settings, replay_parameters, device='cpu'):
+    def load(cls, folder, signature, settings, replay_parameters, device='cpu', amp=False):
         folder = Path(folder)
         meta = json.loads((folder / 'manifest.json').read_text())
         if ((folder / '.incomplete').exists() or meta.get('schema') != 1 or meta['signature'] != signature
                 or meta['settings'] != settings or meta['agent_sha256'] != digest(folder / 'agent.pt')
                 or meta['replay_sha256'] != digest(folder / 'replay.npz')):
             raise ValueError('DQN checkpoint identity/settings/integrity mismatch.')
-        result = cls(signature, settings, device)
+        result = cls(signature, settings, device, amp=amp)
         data = torch.load(folder / 'agent.pt', map_location=result.device, weights_only=True)
         result.online.load_state_dict(data['online'])
         result.target.load_state_dict(data['target'])

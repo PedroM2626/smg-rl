@@ -20,10 +20,10 @@ class NoisyLinear(nn.Module):
 
     @torch.no_grad()
     def reset_noise(self):
-        def factor(size):
-            sample = torch.randn(size, device=self.weight_mu.device)
-            return sample.sign() * sample.abs().sqrt()
-        left, right = factor(self.weight_mu.shape[1]), factor(self.weight_mu.shape[0])
+        out_features, in_features = self.weight_mu.shape
+        raw = torch.randn(in_features + out_features, device=self.weight_mu.device)
+        factored = raw.sign() * raw.abs().sqrt()
+        left, right = factored[:in_features], factored[in_features:]
         self.weight_noise.copy_(right[:, None] * left[None])
         self.bias_noise.copy_(right)
 
@@ -128,6 +128,23 @@ class DistributionalQ(nn.Module):
         else:
             taus = torch.rand(len(images), quantiles, device=images.device)
         return self(images, scenario, taus).mean(1)
+
+
+def random_shift(images, pad):
+    """DrQ-style random integer spatial shift with replicate border padding."""
+    if pad <= 0:
+        return images
+    batch_size, channels, height, width = images.shape
+    padded = F.pad(images, (pad, pad, pad, pad), mode='replicate')
+    span = 2 * pad + 1
+    dy = torch.randint(0, span, (batch_size, 1, 1, 1), device=images.device)
+    dx = torch.randint(0, span, (batch_size, 1, 1, 1), device=images.device)
+    row_idx = (torch.arange(height, device=images.device).view(1, 1, height, 1) + dy).expand(
+        batch_size, channels, height, width + 2 * pad)
+    shifted_y = torch.gather(padded, 2, row_idx)
+    col_idx = (torch.arange(width, device=images.device).view(1, 1, 1, width) + dx).expand(
+        batch_size, channels, height, width)
+    return torch.gather(shifted_y, 3, col_idx)
 
 
 def categorical_projection(probabilities, rewards, discounts, support):
