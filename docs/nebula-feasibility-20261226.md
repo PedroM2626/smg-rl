@@ -15,8 +15,8 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > benchmarks on Nebula 2.0.0 Portable (`.local/nebula-portable/`, ignored by
 > Git), including direct 3D-stage warps into `BeltConveyerExGalaxy` (Sweet Sweet
 > Galaxy) and `KoopaBattleVs3Galaxy` (The Center of the Universe). Section 6
-> adds headless (no GPU) and multi-process measurements. No Python pixel
-> readback or Dolphin physics equivalence replay has been run yet.
+> adds headless (no GPU) and multi-process measurements. Section 7 replays one
+> recorded Dolphin run open loop in Nebula. No Python pixel readback has been run.
 
 ## 1. Key architectural findings
 
@@ -163,7 +163,7 @@ on every reported gameplay frame, with the same scripted input:
 | 16 concurrent headless processes | all identical | all identical |
 
 Dropping rendering therefore did not change the observed physics. This shows
-Nebula agrees with **itself**; it says nothing yet about agreement with Dolphin.
+Nebula agrees with **itself**; section 7 covers agreement with Dolphin.
 
 ### Throughput
 
@@ -202,7 +202,68 @@ vs 1 or 4) made little difference to one process.
 
 ### Next milestones
 
-1. Replay a recorded Dolphin action trace in Nebula and quantify coordinate and
-   event agreement. This gate decides whether any of this throughput is usable.
-2. If it passes, render only every 12th frame at 84x84 and measure the visual
-   rate through a shared-memory bridge.
+1. Render only every 12th frame at 84x84 and measure the visual rate through a
+   shared-memory bridge.
+2. Measure policy transfer: run a frozen policy in both backends and compare
+   outcomes, with the platform phase randomized in Nebula (see section 7).
+
+## 7. Open-loop comparison with Dolphin
+
+The Sweet Sweet human recording (`human-20261028-104704-776198`, attempt 3) was
+replayed in headless Nebula. It has 1,734 two-frame inputs (3,468 frames), and an
+October 28 replay already reproduced it in Dolphin. Positions are compared
+at every sample. Nothing corrects Mario during the replay, so any
+difference carries forward.
+
+**Result: the movement matches closely, but the full run does not.** Nebula
+follows Dolphin for 750 of 1,735 samples (1,498 frames, about 25 s, 21,629 of
+45,694 units travelled). Mario then misses a platform edge and falls. **The star
+is not reached in Nebula.** This is not strict trajectory equivalence.
+
+| Samples | Largest position error | Largest height error | What happens |
+| --- | ---: | ---: | --- |
+| 0-91 | 0.10 units | 0.000 | Standing, then a straight walk |
+| 92-349 | 2.95 units | 0.0001 | Jumps, crouches, long jumps, moving platforms |
+| 350-749 | 27.8 units | 21.0 | One turn adds about 25 units; includes a spin |
+| 750 onward | not comparable | not comparable | Missed platform edge |
+
+Height stays within 0.01 units up to sample 734, through every jump and the first
+spin. The error is mostly horizontal: a heading difference of about 0.0004 rad
+from the first steps, then a turn at samples 350-354 that Nebula carries slightly
+further. The cause of both is **not known**. Small changes to the stick bias or to
+the diagonal stick value did not remove them.
+
+### Three values were fitted to this recording
+
+- Button and stick latency: 1 frame. Neighbouring values (0 and 2) are about
+  100 times worse on the walk.
+- Spin latency: 2 frames. It gives a height difference of 0.00 after the spin;
+  1 and 3 frames do not.
+- Platform phase: 3,835 frames after respawn.
+
+They were chosen on the same trace that is scored, after searching well over a
+hundred phases, so the 750 samples are a best case and not a held-out result.
+One recording on one stage was tested; Center was not.
+
+### Findings that matter for training
+
+- **Platform phase dominates.** The first belt is six pieces with different
+  holes, repeating every 1,200 frames; the logged ranges of later belts imply
+  about 1,000. The wrong piece makes the same inputs fall within a few seconds.
+  A Nebula start must reproduce or randomize this phase.
+- **A new save cannot spin.** The game grants the spin through a story event, so
+  the probe mod now calls `MR::setPlayerSwingPermission(true)`. The section 6 runs
+  did not use spin.
+- **Different off-screen rules are not the cause here.** Nebula keeps objects
+  running in a wider view than the console. Restoring the original 16:9 test left
+  the match length unchanged at the phases tried (not at 3,835), but it did change
+  the trace after Mario had fallen,
+  so it may matter on other stages.
+
+### Verdict on the equivalence gate
+
+Strict open-loop equivalence: **failed**. The agreement still supports Nebula as a
+candidate for state-based pretraining, where a policy sees and corrects its own
+position; that transfer is **untested**. Dolphin remains the reference, and any
+Nebula-trained policy needs a frozen Dolphin evaluation before a completion is
+claimed.
