@@ -17,8 +17,9 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > Galaxy) and `KoopaBattleVs3Galaxy` (The Center of the Universe). Section 6
 > adds headless (no GPU) and multi-process measurements. Section 7 replays one
 > recorded Dolphin run open loop in Nebula. Section 8 measures 84x84 pictures
-> every 12th frame, inside the Nebula process; no Python bridge has been run.
-> Section 9 compares Nebula's pictures with Dolphin's.
+> every 12th frame, inside the Nebula process. Section 9 compares Nebula's
+> pictures with Dolphin's. Section 10 connects Nebula to Python and lets a frozen
+> agent play; nothing has been trained in Nebula.
 
 ## 1. Key architectural findings
 
@@ -204,10 +205,9 @@ vs 1 or 4) made little difference to one process.
 
 ### Next milestones
 
-1. Connect the section 8 pictures to Python and measure the rate with policy
-   inference and a learner.
-2. Measure policy transfer: run a frozen policy in both backends and compare
-   outcomes, with the platform phase randomized in Nebula (see section 7).
+1. Restart an episode without restarting the Nebula process, then measure the
+   rate with a learner (section 10 has the bridge, without a learner).
+2. Train with varied start delays in Nebula and measure success in Dolphin.
 
 ## 7. Open-loop comparison with Dolphin
 
@@ -398,8 +398,83 @@ processes, against 86, 263 and 329 in the same session. Use the 480-line setting
 
 ### What this does not show
 
-- No agent has played in Nebula. These are reactions to a human's route, which the
+- These are reactions to a human's route (section 10 lets an agent play), which the
   agents did not follow, so agreement is not a success rate.
 - One recording in one stage; neighbouring samples are strongly related.
 - For transfer, vary the start phase and pointer in training and
   measure success in Dolphin. Do not expect current checkpoints to work unchanged.
+
+## 10. Python bridge and first agent play
+
+**Result: the bridge works, but the final Sweet Sweet agent does not finish the
+stage in Nebula. It also fails in Dolphin as soon as the start is delayed by 2
+frames,** so this test says more about the agent than about Nebula.
+
+### Bridge
+
+Shared memory and two events connect Python to one Nebula process. Python sends the
+held controls for each of the 12 frames; Nebula runs them, stops, and returns the
+picture, Mario's position and health. Actions go through the project's own
+`advance_action`. The bridge code is local and ignored by Git, like the rest of the
+Nebula host work.
+
+| Check | Result |
+| --- | --- |
+| Human recording through the bridge vs the scripted replay | 5,323 frames, positions identical |
+| Dolphin agent's own button sequence, replayed blindly | within 2.2 units for 40 decisions, then separates |
+| Star signal | connected, but never seen: no run reached the star |
+
+Two input differences were found and corrected:
+
+- **Held spin.** Dolphin keeps shaking while the spin button is held; Nebula counts
+  one shake per press. After damage Mario ignored the only shake and fell. The bridge
+  now repeats the shake every 2 frames. The human replay is unaffected.
+- **Waiting pose.** Mario sits down during the wait for the platform phase. A jump
+  240 frames before the start makes him stand again at the same position.
+
+### The frozen agent
+
+The final checkpoint (`dqn-20261107-112836-050758`, greedy, no training) started
+after the same extra delay in both programs. The route is the share of its successful
+Dolphin path reached in order. A run ends on the star, death, or 120 decisions
+without progress.
+
+| Extra delay (frames) | Dolphin | Nebula, picture 2 frames old | Nebula, newest picture |
+| ---: | ---: | ---: | ---: |
+| 0 | **star**, 99.6% | 14.0% | 2.7% |
+| 2 | 46.4% | 11.5% | 3.3% |
+| 12 | 6.3% | 5.8% | 3.3% |
+| 30 | 3.8% | 5.8% | 6.3% |
+| 60 | 20.2% | 3.3% | 3.8% |
+| 120 | 4.3% | 3.3% | 5.8% |
+| 300 | 3.3% | 2.7% | 3.3% |
+| 600 | 2.3% | 2.7% | 2.7% |
+
+- With no delay and the 2-frame-old picture, the agent chose the same first 28
+  actions as in Dolphin.
+- From 12 frames of delay on, both programs give mostly early failures.
+- The agent learned one exact sequence, not how to play the stage. This agrees with
+  earlier results: it succeeded in only 3 of 6 runs with rare random actions.
+- Repeating all 16 Nebula runs gave 15 identical results; one ended at another
+  position after the same number of decisions. The cause was not examined. Dolphin's
+  zero-delay run was repeated once and reached the star both times.
+
+### Rate through Python
+
+With the 480-line picture reaching Python and actions that keep Mario alive:
+
+| Processes | Decisions/s |
+| ---: | ---: |
+| 1 | 84 |
+| 4 | 257 |
+| 6 | 340 |
+
+One 8-second window each, no policy or learner, with an unrelated training job on the
+GPU. Dolphin's collector gives 14, 31 and 38 with the same counts (section 8).
+Starting a process takes about 4 to 11 seconds, and each episode here needed a new
+process. Training needs a faster restart first.
+
+### What this does not show
+
+- One agent, one stage and one run per delay. The routes are not success rates.
+- It does not show whether a policy trained in Nebula works in Dolphin.
