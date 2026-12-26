@@ -70,6 +70,7 @@ evidence, not dashboards. World-model snapshots and final stop are in the
 | Historical protocol v3, event wakeups, native preprocessing, and worker barrier profiling | [Native pipeline and collection](optimization-v3.md) |
 | Vulkan comparison, dependency audit, transactional checkpoint pairs and bounded recovery | [Renderer and security revision](optimization-v4.md), [security policy](../SECURITY.md) |
 | Vectorized replay, CUDA learner optimization, barrier-free async collection and DrQ/UTD sample efficiency | [Learner, async collector and sample-efficiency revision](optimization-v5.md) |
+| Native SMG1 digital twin feasibility audit (Nebula v2.0.0 / Petari) | [Nebula feasibility study](nebula-feasibility-20261226.md) |
 | Hidden rendering, isolated inputs, CUDA, timing, and throughput | [Background training](background-training.md) |
 | Two learners, resource measurements, status, and cross-game reports | [Concurrent training](concurrent-training.md) |
 | Health penalties, checkpoint recovery, and measured damage evidence | [Damage and recovery](damage-and-recovery.md) |
