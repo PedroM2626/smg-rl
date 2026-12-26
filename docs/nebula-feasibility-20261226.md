@@ -16,7 +16,8 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > Git), including direct 3D-stage warps into `BeltConveyerExGalaxy` (Sweet Sweet
 > Galaxy) and `KoopaBattleVs3Galaxy` (The Center of the Universe). Section 6
 > adds headless (no GPU) and multi-process measurements. Section 7 replays one
-> recorded Dolphin run open loop in Nebula. No Python pixel readback has been run.
+> recorded Dolphin run open loop in Nebula. Section 8 measures 84x84 pictures
+> every 12th frame, inside the Nebula process; no Python bridge has been run.
 
 ## 1. Key architectural findings
 
@@ -196,14 +197,14 @@ vs 1 or 4) made little difference to one process.
   also contain respawns: `dead_frames: 0` and `HP 3->3` there do not mean Mario
   survived, since the probe does not report during the death sequence.
 - **There are no pixels.** The current agents are visual, so these rates apply
-  only to state-based training or to skipped frames. An upper bound for a visual
-  worker still depends on the cost of rendering every 12th frame, not measured.
+  only to state-based training or to skipped frames. Section 8 measures the
+  rate with pictures.
 - No Python bridge, policy inference or learner is included.
 
 ### Next milestones
 
-1. Render only every 12th frame at 84x84 and measure the visual rate through a
-   shared-memory bridge.
+1. Connect the section 8 pictures to Python and measure the rate with policy
+   inference and a learner.
 2. Measure policy transfer: run a frozen policy in both backends and compare
    outcomes, with the platform phase randomized in Nebula (see section 7).
 
@@ -267,3 +268,67 @@ candidate for state-based pretraining, where a policy sees and corrects its own
 position; that transfer is **untested**. Dolphin remains the reference, and any
 Nebula-trained policy needs a frozen Dolphin evaluation before a completion is
 claimed.
+
+## 8. Visual rate: one 84x84 picture every 12 frames
+
+**Result: on Center, Nebula with pictures collects about 4 to 5.7 times as many
+decisions per second as Dolphin on the same laptop.** Python, policy inference and the
+learner are not included in the Nebula numbers.
+
+### How it works
+
+The stock `NebulaVk.exe` 2.0.0 runs hidden. A local extension intercepts the
+game's `submit_frame` call, so the renderer draws one game frame in 12 and
+discards the other lists. The scene is drawn at 256x144, read back from the GPU
+through a named pipe, and reduced to 84x84 grey inside the extension. The loop is
+closed: the game stays stopped at the decision frame until its own picture has
+arrived, about 4 ms with one process.
+
+One setting matters: with an unlimited frame rate, Nebula turns on frame
+interpolation and delays the real picture by about 17 ms. `max_fps=60` turns
+that off; game steps are not limited by it. A fixed wait of up to 2 ms before
+each present remains in the renderer.
+
+### Checks
+
+| Check (2,400 play frames, each stage) | Sweet Sweet | Center |
+| --- | --- | --- |
+| Pictures received / requested | 198 / 198 | 199 / 199 |
+| Positions vs headless and vs drawing every frame | identical | identical |
+| Pictures, repeated run | 198 of 198 pixel-identical | 199 of 199 pixel-identical |
+| Pictures vs drawing every frame, exact matches | 115 of 198 | 105 of 199 |
+| Largest mean difference in one picture (0-255) | 0.11 | 0.06 |
+
+Skipping frames therefore changes a few pixels in some pictures (up to 60 levels
+in one pixel). The cause was not investigated. No picture was missing in any
+scaling run below.
+
+### Throughput
+
+Decisions per second: all play frames divided by the slowest process's wall time,
+divided by 12. Respawn time is included and startup is not. Where two runs were
+made, both are shown.
+
+| Processes | Sweet Sweet | Center | Dolphin, Center (December 14) |
+| ---: | ---: | ---: | ---: |
+| 1 | 88 | 57 | 14.2 |
+| 2 | 133 | - | 22.5 |
+| 4 | 293 / 245 | 178 / 157 | 31.3 |
+| 6 | 346 | 207 | 38.0 |
+| 8 | 235 / 377 | 215 / 226 | 41.7 |
+| 12 | 253 | - | 45.9 |
+
+Six to eight processes is the useful range on this machine. Eight added at most
+2.6 GiB of GPU memory. GPU use was already near 100% at times with one process.
+
+### Limits of these numbers
+
+- **The comparison with Dolphin is not like for like.** The Dolphin row
+  ([training.md](training.md#collection-throughput-and-route-frontier-starts))
+  comes from the project's own collector with random actions, on another day. The
+  Nebula runs use a scripted policy and stop at the 84x84 array, before Python.
+- An unrelated GPU training job was running, and some runs had one slow process
+  (the 235 and 253 rows), so the values vary by tens of percent.
+- The learner shares the same GPU and will lower the rate. That is not measured.
+- Nebula's pictures were not compared with Dolphin's. The visual transfer gate in
+  section 4 is still open.
