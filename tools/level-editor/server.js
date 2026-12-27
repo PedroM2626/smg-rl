@@ -91,7 +91,7 @@ function createApp(config) {
       }
       const project = checked(g, input), galaxy = lib(g);
       if (!galaxy.isGalaxy(project.base)) throw new Error('A zone is part of a galaxy: open the galaxy it is in to play it.');
-      const started = await play({ id: modId(project.name), install: config.nebulaInstall, pak: config.nebulaPak, importer: path.join(config.home, 'importer.exe'), library: config.library, root: path.join(config.home, 'play'), build: folder => galaxy.buildMod(project, folder, { code, play: { stage: project.base, scenario: Number.isInteger(scenario) && scenario > 0 ? scenario : 1 } }) });
+      const started = await play({ id: modId(project.name), install: config.nebulaInstall, pak: config.nebulaPak, importer: path.join(config.home, 'importer.exe'), library: config.library, root: path.join(config.home, 'play'), build: folder => galaxy.buildMod(project, folder, { code, play: { stage: project.base, scenario: Number.isInteger(scenario) && scenario > 0 ? scenario : 1, character } }) });
       return { ...started, message: started.message + leftOut(started.left) };
     },
   };

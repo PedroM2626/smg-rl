@@ -1,6 +1,6 @@
 /* The level editor's mod code: sets Mario's numbers and, for Play, starts the game in the edited stage.
    The editor writes the settings into its copy of this library, in the space `settings` keeps for them:
-     stage NAME SCENARIO
+     stage NAME SCENARIO [Luigi]
      number FIELD INDEX VALUE        (VALUE with six decimals)
    Built without a C runtime; see build-mod.bat. */
 #include <stdint.h>
@@ -17,6 +17,7 @@ __declspec(dllexport) struct { char mark[16]; char text[SETTINGS_ROOM]; char end
 
 static char stage[64];
 static int32_t scenario = 1;
+static uint8_t mario = 1; /* who plays: Mario, or Luigi */
 static int phase = 0; /* 0 wait for the title, 1 making a save, 2 loading it, 3 in the stage, 4 nothing to start */
 static uint64_t frames = 0;
 
@@ -51,15 +52,17 @@ static void read_settings(void) {
             p = word(p, end, stage, sizeof(stage));
             p = word(p, end, b, sizeof(b));
             scenario = (int32_t)number(b);
+            p = word(p, end, c, sizeof(c));
+            mario = !same(c, "Luigi");
         } else if (same(kind, "number")) {
             p = word(p, end, a, sizeof(a));
             p = word(p, end, b, sizeof(b));
             p = word(p, end, c, sizeof(c));
-            int32_t mario = 0, index = (int32_t)number(b);
+            int32_t who = 0, index = (int32_t)number(b);
             const char* name = a;
             float value = (float)number(c);
             uint8_t done = 0;
-            void* args[5] = {0, &mario, (void*)&name, &index, &value};
+            void* args[5] = {0, &who, (void*)&name, &index, &value};
             fn_constant->invoke(args, &done);
             if (!done) core->log(self_mod, "level editor: the game refused a number of Mario's");
         }
@@ -87,7 +90,7 @@ static int32_t on_frame(LumaCall* call, void* user) {
         fn_create_file->invoke(args, 0);
         phase = 1;
     } else if (phase == 1 && !busy()) {
-        void* args[3] = {0, &slot, &yes};
+        void* args[3] = {0, &slot, &mario};
         fn_load_file->invoke(args, 0);
         phase = 2;
     } else if (phase == 2 && !busy()) {

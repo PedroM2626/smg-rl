@@ -141,6 +141,8 @@ test('mod: a whole folder, with the settings inside its code', t => {
   const built = g.buildMod(project({ physics: { mJumpHeight: { 0: 40 } } }), path.join(dir, 'mod'), { code, play: { stage: 'HomeGalaxy', scenario: 2 } });
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(built.folder, 'luma.json'), 'utf8')).id, 'level-my-test');
   assert.ok(fs.readFileSync(path.join(built.folder, 'code/windows-x64/mod.dll'), 'latin1').includes('stage HomeGalaxy 2\nnumber mJumpHeight 0 40.000000\n\0'));
+  const luigi = g.buildMod(project(), path.join(dir, 'luigi'), { code, play: { stage: 'HomeGalaxy', scenario: 1, character: 'Luigi' } });
+  assert.ok(fs.readFileSync(path.join(luigi.folder, 'code/windows-x64/mod.dll'), 'latin1').includes('stage HomeGalaxy 1 Luigi\n\0'));
   assert.throws(() => g.buildMod(project(), path.join(dir, 'mod'), { code }), /already there/);
   assert.strictEqual(modId('Ação & jump!'), 'level-acao-jump');
 });

@@ -8,9 +8,10 @@ main { flex: 1; min-height: 0; padding: 0 10px 10px; }
 .gx-games button.active { background: #ffc75a; color: #17343d; font-weight: 700; }
 .gx-games button:disabled { opacity: .45; cursor: not-allowed; }
 .gx-tools { display: flex; align-items: center; gap: 6px; }
-.gx-tools #gx-star { max-width: 170px; }
+.gx-tools #gx-star { width: 170px; }
+#gx-character { width: 104px; }
 #gx-show-menu { padding: 10px 14px; }
-html[data-game="sunshine"] .gx-only, html:not([data-game="galaxy"]) .gx-galaxy, html:not([data-game="sm64ds"]) .gx-ds, html:not([data-game^="sm64"]) .gx-rom { display: none !important; }
+html[data-game="sunshine"] .gx-only, html:not([data-game="galaxy"]) .gx-galaxy, html:not([data-game="galaxy"], [data-game="sm64ds"]) .gx-who, html:not([data-game^="sm64"]) .gx-rom { display: none !important; }
 /* Sunshine's own: painting, building, episodes, the budget, FLUDD */
 html:not([data-game="sunshine"]) :is(.world-tools, #world-episode-row, #world-part-row, #world-level-panel, #world-own-panel, #world-budget, #world-retexture, #world-obj-name-row,
   #world-inspector-empty > .world-check, #world-inspector-empty > .world-field, #world-inspector-empty > .world-switch, [data-world-export]:not([data-world-export="mod"], [data-world-export="rom"], [data-world-export="project"]), .world-menu-import + .world-menu-import) { display: none !important; }

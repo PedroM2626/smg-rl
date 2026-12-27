@@ -44,8 +44,8 @@ function editorScript(source) {
   return out + EXPORTS;
 }
 
-const GALAXY_TOOLS = `<div class="gx-tools gx-only">
-  <label class="world-level-picker gx-ds"><span>Play as</span><select id="gx-character" aria-label="Who plays"><option>Mario</option><option>Luigi</option><option>Wario</option><option>Yoshi</option></select></label>
+const GALAXY_TOOLS = `<label class="world-level-picker gx-who"><span>Play as</span><select id="gx-character" aria-label="Who plays"><option>Mario</option><option>Luigi</option><option>Wario</option><option>Yoshi</option></select></label>
+<div class="gx-tools gx-only">
   <label class="world-level-picker"><span>Star</span><select id="gx-star" aria-label="Show the layers of one star"></select></label>
   <button id="gx-show" class="subtle gx-galaxy" popovertarget="gx-show-menu">Show</button>
   <button id="gx-tables" class="subtle gx-galaxy" title="Every table of this stage and of the whole game: stars, cameras, lights, rails, object settings">Tables</button>

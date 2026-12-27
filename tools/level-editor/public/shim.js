@@ -25,6 +25,7 @@
     worldRetexturable: ref => ask('retexturable', ref), worldStagePlan: project => ask('stagePlan', project),
     worldTextureImport: unavailable, worldModelImport: unavailable, worldSavePicture: unavailable,
   };
+  if (wanted === 'galaxy') for (const option of [...document.getElementById('gx-character').options]) if (!['Mario', 'Luigi'].includes(option.value)) option.remove();
   window.smsOnPage = (_, hooks) => { addEventListener('pagehide', () => hooks.hide?.()); };
   addEventListener('beforeunload', event => { if (window.smsEditor?.dirty) event.preventDefault(); });
   for (const button of document.querySelectorAll('[data-game]')) {

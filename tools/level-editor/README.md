@@ -19,7 +19,8 @@ Open it with `level-editor.bat`, or `node tools/level-editor/server.js` and http
 | Stars and their layers, cameras, lights, rails, object settings, collision attributes and cutscene steps | Tables |
 | Mario's 495 physics fields (jumps, gravity, speeds) | Mario's physics |
 
-Star shows the layers of one star. Changes can be undone, saved, exported, and played with Play in game, which
+Star shows the layers of one star. Play as chooses Mario or Luigi, in stages of both Galaxy games; Luigi is Galaxy 1's own, with
+his model, voice and physics. Changes can be undone, saved, exported, and played with Play in game, which
 starts Nebula in the stage with only this mod on, on a save of its own. When the game's own validator refuses a
 level, the editor shows its reason.
 
@@ -116,7 +117,7 @@ mods folder; one that has code must be allowed on Nebula's Mods page.
 - Placing on the ground uses the stage as it was loaded: planets moved since then are felt after opening it again.
 - Planets, map parts and sky are moved with the arrows, not by dragging them, so a click does not shift the ground.
 - Models, textures, collision shapes, sounds and new galaxies are not edited. Nor are game texts.
-- Luigi's own physics stay as they are.
+- Mario's physics changes Mario's numbers only: Luigi's own stay as they are, also when he plays.
 - 52 table columns whose names are not known are shown nowhere and left as they are.
 - Sunshine: tested with the European disc as an ISO (a compressed `.rvz` must be converted first, with Dolphin). All 108
   stages were opened in the game with one object moved. Objects added to Bianco Hills were seen in it. Play on discs of

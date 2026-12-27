@@ -374,7 +374,7 @@ class Galaxy {
     return out;
   }
 
-  // Writes the mod to `folder` (made new). `play`: { stage, scenario } starts the game in the stage.
+  // Writes the mod to `folder` (made new). `play`: { stage, scenario, character } starts the game in the stage.
   buildMod(project, folder, { code, play = null } = {}) {
     const patches = this.patches(project), numbers = this.physics(project), id = modId(project.name);
     if (fs.existsSync(folder)) throw new Error(`${folder} is already there.`);
@@ -389,7 +389,7 @@ class Galaxy {
     for (const [gamePath, patch] of Object.entries(made.patches)) write(`layers/base/patches/${gamePath}.json`, JSON.stringify(patch, null, 1));
     if (needsCode) {
       fs.mkdirSync(path.join(folder, 'code/windows-x64'), { recursive: true });
-      write('code/windows-x64/mod.dll', withSettings(fs.readFileSync(code), [...play ? [`stage ${play.stage} ${play.scenario}`] : [], ...numbers.map(([name, index, value]) => `number ${name} ${index} ${value.toFixed(6)}`), ''].join('\n')));
+      write('code/windows-x64/mod.dll', withSettings(fs.readFileSync(code), [...play ? [`stage ${play.stage} ${play.scenario}${play.character === 'Luigi' ? ' Luigi' : ''}`] : [], ...numbers.map(([name, index, value]) => `number ${name} ${index} ${value.toFixed(6)}`), ''].join('\n')));
     }
     return { id, folder, tables: Object.keys(patches).length, numbers: numbers.length, left: made.left, brought: made.files.size };
   }
