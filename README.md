@@ -329,6 +329,7 @@ negative results and comparison limits.
 - [Documentation index](docs/README.md) and [exploration study](docs/exploration-study.md) and [related projects](docs/related-projects.md)
 - [Center training results](docs/center-training-20261120.md) ([first arms](docs/center-training-20261114.md)), [Luigi's Purple Coins](docs/luigi-purple-coins.md), [Training guide](docs/training.md), [CLI](docs/cli.md) and [reproducibility](docs/reproducibility.md)
 - [mario-level-editor](https://github.com/PedroM2626/mario-level-editor): edit Galaxy stages and play them through Nebula. It began here and is now a project of its own, with other Mario games
+- [orbit-rl-lab](https://github.com/PedroM2626/orbit-rl-lab): a fast simulator of 3D Mario courses, with a course editor. Networks trained only there finish two Galaxy courses in Dolphin
 - [World model](docs/world-model.md) and [experiment protocol](docs/experiments.md)
 
 ```powershell
