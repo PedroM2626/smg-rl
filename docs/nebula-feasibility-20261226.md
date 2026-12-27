@@ -19,8 +19,8 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > recorded Dolphin run open loop in Nebula. Section 8 measures 84x84 pictures
 > every 12th frame, inside the Nebula process. Section 9 compares Nebula's
 > pictures with Dolphin's. Section 10 connects Nebula to Python and lets a frozen
-> agent play, section 11 adds fast restarts, section 12 is the first training, and section 13
-continues it for two hours.
+> agent play, section 11 adds fast restarts, section 12 is the first training, section 13
+continues it for two hours, and section 14 studies where that agent stops.
 
 ## 1. Key architectural findings
 
@@ -206,8 +206,8 @@ vs 1 or 4) made little difference to one process.
 
 ### Next milestones
 
-1. Find what stops the agent near 48-54% of the route, then continue the section 13
-   training in bounded blocks, measuring each one in Dolphin.
+1. Compare the section 13 training with and without the two changes proposed in
+   section 14, in equal short blocks.
 2. Reduce the learner's cost per update, which now limits the rate.
 
 ## 7. Open-loop comparison with Dolphin
@@ -598,7 +598,9 @@ there is one update per 4 decisions. An unrelated training job shared the GPU.
 ## 13. Two more hours of training in Nebula
 
 **Result: the same agent went from 5.3% to 41.5% of the route in Dolphin (median of 16
-starts). It still has no star.** The best training attempt reached 61.9%.
+starts). It still has no star.** The best training attempt reached 61.9%. With 16
+more starts the Dolphin gain holds, but the gap to Nebula did not shrink as the table
+below suggests (section 14).
 
 ### Runs
 
@@ -662,3 +664,79 @@ and 2, 1 of 8,118 episodes had this false death and none began at a wrong place.
 - One seed, and no Dolphin run of the same length and settings to compare with.
 - Nothing past 62% of the route has been played, so later differences between the two
   programs are still unknown.
+
+## 14. What stops the agent at 48-54%, and the gap to Dolphin
+
+### The barrier
+
+**Result: the hall after 46% of the route is hard, and the training gives the agent
+little chance to learn it.** Its moving chocolate floor has holes, and the way turns.
+The picture is clear there and shows the holes. Two training problems were measured;
+that they cause the barrier is likely but not proven.
+
+The chance of passing each part, by decisions of training (attempts that reached it):
+
+| Decisions | 20% to 30% | 30% to 46% | 46% to 50% | 50% to 54% |
+| --- | ---: | ---: | ---: | ---: |
+| 300,000-400,000 | 34% (456) | 29% (157) | 58% (45) | 4% (26) |
+| 400,000-500,000 | 45% (568) | 54% (255) | 29% (137) | 15% (40) |
+| 500,000-600,000 | 66% (570) | 63% (378) | 25% (240) | 14% (59) |
+| 600,000-658,650 | 80% (332) | 73% (267) | 27% (196) | 8% (52) |
+
+Earlier parts keep improving. The hall does not, after hundreds of attempts.
+
+1. **The agent stopped trying five of its eight actions.** Left, right, back, crouch
+   and "none" were 16% of the actions in the first 50,000 decisions, 0.1% in the next
+   50,000 and none after that. In the hall it uses only jump (73%), spin (20%) and
+   forward (8%). An older agent that reached the star in Dolphin turns and makes long
+   jumps (crouch, then jump) there. The run has no random actions (`epsilon` 0). The
+   one-hour Dolphin run with the same algorithm narrowed in a similar way.
+2. **Real progress in the hall is often not paid.** Credit needs a position within 500
+   units of the human line and at most 1,500 units ahead of the last credit. The human
+   line curves inside the hall; the agent cuts across or follows the outer wall. Of 488
+   attempts that entered, 159 were past 56% while still above the floor's edge, and
+   only 2 were credited with it. These figures come from replaying the rule with 4,000
+   and 1,000 units on the recorded positions; the present rule, replayed the same way,
+   matched all 1,268 logs. Many of these attempts were in the air and then fell.
+
+Most attempts still end in a real fall: 118 of the 488 never touched the floor, and
+208 touched it in only 1 to 3 decisions.
+
+Other players took over at 46% in Nebula, from 24 starts of which 16 got that far:
+
+| Player in the hall | Median position reached | Best | Past 56% |
+| --- | ---: | ---: | ---: |
+| Same agent | 48.0% | 57.7% | 1 |
+| Older agent with a star in Dolphin | 47.9% | 53.0% | 0 |
+| Same agent, 25% random actions | 48.6% | 52.8% | 0 |
+| Same agent, 50% random actions | 48.3% | 53.1% | 0 |
+
+So other actions alone do not open the way at once; the hall needs a learned sequence.
+
+Proposed test, using the existing collection-only `exploration.epsilon` option: a small
+share of random actions, plus a separate route file with the wider limits, against the
+unchanged settings for the same time. The signed route file stays as it is.
+
+### The gap between Nebula and Dolphin
+
+**Result: the gap did not shrink measurably. The large first gap was mostly the luck
+of 16 starts.** Each agent played 16 new starts in both programs, 32 in total.
+
+| Agent after | Nebula median | Dolphin median | Nebula mean | Dolphin mean | Dolphin / Nebula, means (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Block 1 | 10.0% | 6.8% | 8.6% | 7.4% | 0.86 (0.7-1.1) |
+| Block 2 | 26.2% | 25.4% | 30.3% | 28.3% | 0.93 (0.7-1.2) |
+| Block 3 | 48.1% | 41.5% | 38.8% | 33.5% | 0.87 (0.7-1.1) |
+
+- For block 1 the first 16 starts gave 10.1% against 5.3%; the new ones gave 6.5%
+  against 9.6%, the opposite order.
+- For block 3 the new starts were harder in both: 30.8% in Nebula, 37.1% in Dolphin.
+- Dolphin is 7% to 14% lower in all three blocks, but every interval includes no gap.
+  Falls before 10% of the route are more common there (4 of 32 against 0 and 1 of 32
+  after blocks 2 and 3).
+
+The transfer was good from the start, probably because of the varied training. On the
+251 paired moments of section 9, these agents choose the same action from Nebula's and
+Dolphin's pictures in 96%, 92% and 92% of the cases (blocks 1, 2, 3), against 51% to
+64% for the older agents. They also use fewer different actions, which makes agreement
+easier, so the variation was not isolated as the cause.
