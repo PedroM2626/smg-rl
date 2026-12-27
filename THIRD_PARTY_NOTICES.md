@@ -37,14 +37,6 @@ licenses. Consult each dependency's distribution metadata and upstream license
 when redistributing an environment; the project MIT license does not replace
 those terms.
 
-The level editor in `tools/level-editor/` is original project code. At run time it
-serves the World editor page and scripts of
-[sms-launcher](https://github.com/chasem-dev/sms-launcher) (MIT) and three.js (MIT)
-from local copies, and starts a local install of
-[Nebula](https://github.com/keepvaibin/nebula) (GPL). None of the three is included
-in this repository. Exported levels of Galaxy 1 stages contain no game data; those
-of Galaxy 2 stages contain files of the user's own disc and are not to be shared.
-
 The model-free Rainbow/IQN code is original project code implementing published
 methods. No DQN Zoo/JAX source was copied into this MIT repository. TensorBoard
 is an installed dependency with its own Apache-2.0 license; PyTorch and other
