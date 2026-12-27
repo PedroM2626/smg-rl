@@ -1,11 +1,14 @@
 'use strict';
 // Portable tests: made-up tables and stages, no game files.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
-const { bcsv, hash, hex, matrix, angles, apply, product, toWorld, toLocal, kcl } = require('../formats');
+const { bcsv, writeBcsv, hash, hex, matrix, angles, apply, product, toWorld, toLocal, kcl } = require('../formats');
 const { Galaxy, modId } = require('../galaxy');
 const wire = require('../public/wire.js');
 const { findings } = require('../play');
 const { createApp } = require('../server');
+const { Second } = require('../galaxy2');
+const { split } = require('../overlay');
+const pak = require('../pak');
 
 const KIND = { int: [0, 4], float: [2, 4], short: [4, 2], byte: [5, 1], text: [6, 4] };
 function table(columns, rows) {
@@ -109,6 +112,13 @@ test('export: added objects get a new key and no links to another stage', () => 
   assert.deepStrictEqual([rows[0].SW_A, rows[0].Obj_arg0, rows[0].scale_x, rows[0].name], [-1, 6, 2, 'Kuribo']);
 });
 
+test('export: an added object brings only the columns its new table has, an empty table too', () => {
+  const { g, file } = madeUp(), stage = g.stage, bare = table([['name', 'text'], ['l_id', 'int'], ['pos_x', 'float']], []);
+  g.stage = function (scene) { const files = stage.call(this, scene); return scene === 'HomeGalaxy' ? new Map([...files, [file, bare]]) : files; };
+  const added = { label: 'Kuribo', source: { scene: 'SideZone', id: `SideZone|${file}|0`, fresh: true }, transform: { position: [1, 2, 3], rotation: [0, 0, 0], scale: [1, 1, 1] }, values: {} };
+  assert.deepStrictEqual(g.patches(project({ added: [added] }))[`StageData/HomeGalaxy.arc/${file}`].add, [{ name: 'Kuribo', l_id: 13, pos_x: 1 }]);
+});
+
 test('export: values that do not fit are refused', () => {
   const { g, file, home } = madeUp(), edit = values => () => g.patches(project({ edits: { [`HomeGalaxy|${file}|0`]: { values } } }));
   assert.throws(edit({ Obj_arg0: 1.5 }), /cannot be/);
@@ -154,4 +164,74 @@ test('server: only the editor on this computer may ask', async t => {
   assert.strictEqual(await ask('/api/galaxy/constructor', { 'X-Level-Editor': '1' }), 404);
   assert.strictEqual(await ask('/public/..%2fserver.js', {}, 'GET'), 404);
   assert.strictEqual(await ask('/api/galaxy/levels', { 'X-Level-Editor': '1' }), 400);
+});
+
+test('tables: written back as they were read', () => {
+  const data = table([['l_id', 'int'], ['pos_x', 'float'], ['SW_A', 'short'], ['Fix', 'byte'], ['name', 'text'], ['Low', 'int', 0x0f, 0], ['High', 'int', 0xf0, 4]], [[7, 1.5, -1, -2, 'Kuribo', 3, 9], [8, -4, 12, 5, 'Coin', 0, 15]]);
+  const known = names(['l_id', 'pos_x', 'SW_A', 'Fix', 'name', 'Low', 'High']), read = bcsv(data, known);
+  assert.deepStrictEqual(bcsv(writeBcsv(read), known).rows, read.rows);
+});
+
+// Galaxy 2 beside Galaxy 1, without reading files: a class both have, one only the second has, and what each can become.
+function twoGames() {
+  const { g, file } = madeUp(), objects = { ...g.facts.objects };
+  for (const [name, kind, form] of [['MoveStep', 'RailMoveObj'], ['Board', 'SimpleMapObj'], ['SwitchCube', 'AreaObj', 'CenterOriginCube'], ['SwitchSphere', 'AreaObj', 'Sphere']]) objects[name.toLowerCase()] = { name, class: kind, form, args: {} };
+  g.facts = { ...g.facts, objects };
+  const s = Object.create(Second.prototype), archives = { NewLift: ['newlift.bdl'], NewRock: ['newrock.bdl', 'newrock.kcl'], NewLava: ['newlava.bdl'], NewGhost: ['newghost.bdl'], NewBridge: ['newbridge.kcl'], NewPlanet: ['newplanet.bdl'],
+    NewCloud: ['newcloud.bdl', 'newcloud.kcl', 'actorinfo/shadow.bcsv'], CloudShadow: ['cloudshadow.bdl'] };
+  Object.assign(s, { first: { objects, planets: new Set(['oldplanet']) }, names: ['G2Home'], made: new Map(), likeOf: new Map([['RailMoveObj', 'MoveStep'], ['SimpleMapObj', 'Board'], ['SimpleClipPartsObj', 'Cover']]), planets: new Map([['newplanet', { PlanetName: 'NewPlanet' }]]),
+    classes: new Map([['newlift', 'RailMoveObj'], ['newrock', 'OnlyInTwo'], ['newlava', 'SimpleClipPartsObj'], ['newghost', 'OnlyInTwo']]), objectFiles: new Map(Object.keys(archives).map(n => [n.toLowerCase(), n])), object: name => new Map(archives[name].map(f => [f, f.endsWith('.bcsv') ? table([['Model', 'text']], [['CloudShadow']]) : null])) });
+  g.facts.columns = { ...g.facts.columns, ...names(['Model']) };
+  return Object.assign(g, { second: s, names: [...g.names, 'G2Home'], own: new Set(), file });
+}
+
+test('Galaxy 2: what Galaxy 1 makes of each object', () => {
+  const g = twoGames(), how = (name, kind = 'objinfo') => g.support(kind, name);
+  assert.deepStrictEqual([how('Kuribo').how, how('OldPlanet').how, how('NewPlanet').how, how('NewGhost').how, how('NoSuchThing').how], ['same', 'same', 'planet', 'none', 'none']);
+  assert.deepStrictEqual(how('NewLift'), { how: 'like', like: 'MoveStep', type: 'RailMoveObj' });
+  assert.deepStrictEqual([how('NewRock').like, how('NewRock').still, how('NewBridge').how, how('NewLava').like], ['Board', true, 'none', 'Board']);
+  assert.deepStrictEqual(g.archivesOf('NewCloud'), ['NewCloud', 'CloudShadow']);
+});
+
+test('Galaxy 2: areas take Galaxy 1\'s shape names and origins', () => {
+  const g = twoGames(), row = { name: 'SwitchArea', pos_x: 0, pos_y: 100, pos_z: 0, dir_x: 0, dir_y: 0, dir_z: 0, scale_x: 1, scale_y: 2, scale_z: 1 };
+  assert.deepStrictEqual([g.second.area({ ...row, AreaShapeNo: 0 }).name, g.second.area({ ...row, AreaShapeNo: 0 }).pos_y], ['SwitchCube', 1100]);
+  assert.strictEqual(g.second.area({ ...row, AreaShapeNo: 1 }).pos_y, 100);
+  assert.strictEqual(g.second.area({ ...row, AreaShapeNo: 2 }).name, 'SwitchSphere');
+});
+
+test('Galaxy 2: an object keeps only the switches Galaxy 1 gives its class', () => {
+  const g = twoGames(), row = { SW_A: 5, SW_B: 6, SW_APPEAR: 7, CommonPath_ID: 2, Obj_arg0: 1 };
+  // the made-up stages of Galaxy 1 give Kuribo switch A, and nothing to the others
+  assert.deepStrictEqual(g.fitting('objinfo', { name: 'Kuribo', ...row }), { name: 'Kuribo', ...row, SW_B: -1 });
+  assert.deepStrictEqual(g.fitting('objinfo', { name: 'NewLift', ...row }), { name: 'NewLift', ...row, SW_A: -1, SW_B: -1 });
+  assert.deepStrictEqual(g.fitting('objinfo', { name: 'NewRock', ...row }), { name: 'NewRock', SW_A: -1, SW_B: -1, SW_APPEAR: 7, CommonPath_ID: -1, Obj_arg0: -1 });
+  assert.deepStrictEqual(g.fitting('areaobjinfo', { name: 'SwitchCube', ...row }), { name: 'SwitchCube', ...row });
+});
+
+test('play: converted objects are added to the game\'s store of a level', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pak-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = (name, folder, files) => {
+    const at = path.join(dir, name), fd = fs.openSync(at, 'w+'), children = [];
+    let end = 64;
+    for (const [file, text] of Object.entries(files)) { fs.writeSync(fd, Buffer.from(text), 0, text.length, end); children.push({ name: file, flags: 0, at: end, size: text.length }); end += text.length; }
+    pak.writeIndex(fd, end, { version: 9, id: Buffer.from('RMGE01\0\0'), root: { name: '', flags: 1, children: [{ name: folder, flags: 1, children: [{ name: `Of${name}`, flags: 3, children }] }] } });
+    fs.closeSync(fd);
+    return at;
+  };
+  const level = store('Level', 'StageData', { 'a.bin': 'stage' }), rock = store('Rock', 'ObjectData', { 'rock.bdl': 'model', 'rock.kcl': 'ground!' });
+  assert.strictEqual(pak.addStores(level, [rock], 'ObjectData'), 1);
+  assert.strictEqual(pak.addStores(level, [rock], 'ObjectData'), 0);
+  const fd = fs.openSync(level, 'r'), { root } = pak.readIndex(fd);
+  t.after(() => fs.closeSync(fd));
+  const text = node => { const out = Buffer.alloc(node.size); fs.readSync(fd, out, 0, node.size, node.at); return out.toString(); };
+  assert.deepStrictEqual(root.children.map(c => [c.name, c.children[0].name, c.children[0].children.map(text)]), [['StageData', 'OfLevel', ['stage']], ['ObjectData', 'OfRock', ['model', 'ground!']]]);
+  assert.deepStrictEqual(pak.pathHash('A/b'), pak.pathHash('a/B'));
+  assert.deepStrictEqual(pak.pathHash('a').map(v => v.toString(16)), ['af63dc4c', '8601ec8c']);  // FNV-1a's published value
+});
+
+test('play: a plan\'s object archives are told from the rest', () => {
+  const plan = split('RMGE01\nbase\tC:/game.pak\n/ObjectData/Rock.arc\tC:/mods/Rock.arc\n/StageData/G2Home.arc\tC:/mods/G2Home.arc\n');
+  assert.deepStrictEqual([plan.objects.map(o => o.name), plan.head.length, plan.rest.length], [['Rock'], 2, 3]);
 });

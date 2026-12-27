@@ -10,7 +10,7 @@ int _fltused = 0;
 
 static const LumaCore* core = 0;
 static const LumaMod* self_mod = 0;
-static const LumaFunction *fn_change_stage, *fn_create_file, *fn_load_file, *fn_save_busy, *fn_stage_name, *fn_swing, *fn_constant;
+static const LumaFunction *fn_change_stage, *fn_create_file, *fn_load_file, *fn_save_busy, *fn_stage_name, *fn_swing, *fn_constant, *fn_clip_holder, *fn_base_matrix, *fn_shadow_matrix;
 
 #define SETTINGS_ROOM 65536
 __declspec(dllexport) struct { char mark[16]; char text[SETTINGS_ROOM]; char end[16]; } settings = {"@LEVEL-SETTINGS", "", "@SETTINGS-END"};
@@ -102,6 +102,59 @@ static int32_t on_frame(LumaCall* call, void* user) {
     return 0;
 }
 
+/* The game asks for this name right before it makes each placed object: the last one in the log is the one that
+   closed the game, if one does. */
+static int32_t on_object(LumaCall* call, void* user) {
+    static const char lead[] = "level editor: placing ";
+    static char last[64];
+    char line[sizeof(lead) + 64];
+    const char* name = *(const char**)call->args[1];
+    int n = 0, k = 0;
+    (void)user;
+    if (phase != 3 || !name || same(name, last)) return 0;
+    while (lead[n]) { line[n] = lead[n]; n++; }
+    while (name[k] && k < 63) { last[k] = line[n++] = name[k]; k++; }
+    last[k] = line[n] = 0;
+    core->log(self_mod, line);
+    return 0;
+}
+
+/* What stages of Galaxy 2 ask of Galaxy 1's engine that its own stages never do. Each closed the game. */
+
+/* A flat shadow described by a table is given no matrix to stand on: it takes its object's. */
+static int32_t on_flat_shadow(LumaCall* call, void* user) {
+    void *matrix = 0, *shadow = *(void**)call->result, *actor = *(void**)call->args[1];
+    void* of[1] = {actor}; /* the object itself, not where it is kept */
+    void* args[2] = {shadow, &matrix};
+    (void)user;
+    if (!shadow || !actor) return 0;
+    fn_base_matrix->invoke(of, &matrix);
+    fn_shadow_matrix->invoke(args, 0);
+    return 0;
+}
+/* A stage without clip areas has nothing that keeps them: no place is in one. */
+static int32_t on_clip_area(LumaCall* call, void* user) {
+    uint8_t there = 0;
+    (void)user;
+    fn_clip_holder->invoke(0, &there);
+    if (there) return 0;
+    *(uint8_t*)call->result = 0;
+    return 1;
+}
+/* An object that waits for its appear switch and was given none appears at once; each such object is watched alone. */
+static int32_t on_appear_switch(LumaCall* call, void* user) {
+    (void)user;
+    if (call->args[0]) return 0;
+    *(uint8_t*)call->result = 1;
+    return 1;
+}
+static int32_t on_find_watcher(LumaCall* call, void* user) {
+    (void)user;
+    if (*(void**)call->args[1]) return 0;
+    *(void**)call->result = 0;
+    return 1;
+}
+
 static int32_t start(const LumaCore* given, const LumaMod* mod) {
     core = given;
     self_mod = mod;
@@ -118,7 +171,15 @@ static const LumaImport imports[] = {
     LUMA_FUNCTION(fn_stage_name, "MR::getCurrentStageName", "const char *()"),
     LUMA_FUNCTION(fn_swing, "MR::setPlayerSwingPermission", "void(bool)"),
     LUMA_FUNCTION(fn_constant, "setMarioConstant", "bool(s32, const char *, s32, f32)"),
+    LUMA_FUNCTION(fn_clip_holder, "MR::isExistClipAreaHolder", "bool()"),
+    LUMA_FUNCTION(fn_base_matrix, "LiveActor::getBaseMtx", "MtxPtr() const"),
+    LUMA_FUNCTION(fn_shadow_matrix, "ShadowVolumeFlatModel::setBaseMatrixPtr", "void(MtxPtr)"),
+    LUMA_HOOK_ON("ActorShadow::createShadowVolumeFlatModelFromCSV", "ShadowVolumeFlatModel *(LiveActor *, const TableIter &)", LUMA_AFTER, on_flat_shadow),
+    LUMA_HOOK_ON("MR::isInClipArea", "bool(const Vec3f &, f32)", LUMA_BEFORE, on_clip_area),
+    LUMA_HOOK_ON("StageSwitchCtrl::isOnSwitchAppear", "bool() const", LUMA_BEFORE, on_appear_switch),
+    LUMA_HOOK_ON("SwitchWatcherHolder::findSwitchWatcher", "SwitchWatcher *(const StageSwitchCtrl *)", LUMA_BEFORE, on_find_watcher),
     LUMA_HOOK_ON("GameSystem::update", "void()", LUMA_AFTER, on_frame),
+    LUMA_HOOK_ON("MR::getJapaneseObjectName", "const char *(const char *)", LUMA_BEFORE, on_object),
 };
 
 __declspec(dllexport) const LumaModInfo luma_mod = {

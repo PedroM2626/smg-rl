@@ -11,17 +11,20 @@ function settings() {
   const home = path.join(LOCAL, 'level-editor'), file = path.join(home, 'settings.json');
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw new Error(`${file}: ${error.message}`); }
-  return { home, port: 8765, launcher: path.join(LOCAL, 'sms-launcher-src'), galaxyFiles: '', sunshineDisc: '', nebulaSource: path.join(LOCAL, 'nebula-release-src'),
+  return { home, port: 8765, launcher: path.join(LOCAL, 'sms-launcher-src'), galaxyFiles: '', galaxy2Files: '', library: path.join(home, 'library'), sunshineDisc: '', nebulaSource: path.join(LOCAL, 'nebula-release-src'),
     nebulaInstall: path.join(LOCAL, 'nebula-portable/versions/2.0.0'), nebulaPak: path.join(LOCAL, 'nebula-portable/content/game.pak'), ...saved };
 }
 
 const slug = name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'level';
 const free = make => { for (let n = 1; ; n++) { const at = make(n > 1 ? `-${n}` : ''); if (!fs.existsSync(at)) return at; } };
 
+// What Galaxy 1's engine could not take of a Galaxy 2 stage, in one sentence.
+const leftOut = list => list?.length ? ` Left out, for Galaxy 1's engine has nothing like them: ${list.reduce((n, o) => n + o.count, 0)} objects of ${list.length} kinds (${list.slice(0, 4).map(o => o.name).join(', ')}${list.length > 4 ? '…' : ''}).` : '';
+
 function createApp(config) {
   const games = {}, cache = path.join(config.home, 'cache'), exports = path.join(config.home, 'exports');
   const open = {
-    galaxy: () => { if (!config.galaxyFiles) throw new Error('Set galaxyFiles in .local/level-editor/settings.json to the folder with the extracted StageData and ObjectData.'); return new Galaxy({ launcher: config.launcher, files: config.galaxyFiles, nebulaSource: config.nebulaSource, nebulaInstall: config.nebulaInstall, cache }); },
+    galaxy: () => { if (!config.galaxyFiles) throw new Error('Set galaxyFiles in .local/level-editor/settings.json to the folder with the extracted StageData and ObjectData.'); return new Galaxy({ launcher: config.launcher, files: config.galaxyFiles, files2: config.galaxy2Files, nebulaSource: config.nebulaSource, nebulaInstall: config.nebulaInstall, cache }); },
     sunshine: () => { if (!config.sunshineDisc) throw new Error('Set sunshineDisc in .local/level-editor/settings.json to your Super Mario Sunshine disc image.'); const { Sunshine } = require('./sunshine'); fs.mkdirSync(cache, { recursive: true }); return new Sunshine({ launcher: config.launcher, disc: config.sunshineDisc, cache }); },
   };
   const lib = game => games[game] ||= open[game]();
@@ -70,7 +73,7 @@ function createApp(config) {
       if (kind === 'project') { const at = free(n => path.join(exports, `${slug(project.name)}${n}.json`)); fs.writeFileSync(at, JSON.stringify(project, null, 1)); return { file: at, message: `Exported ${at}` }; }
       if (g === 'galaxy') {
         const built = lib(g).buildMod(project, free(n => path.join(exports, `${modId(project.name)}${n}`)), { code });
-        return { file: built.folder, message: `Exported ${built.folder} (${built.tables} tables, ${built.numbers} of Mario's numbers). Copy it to Nebula's mods folder and turn it on.` };
+        return { file: built.folder, message: `Exported ${built.folder} (${built.tables} tables, ${built.numbers} of Mario's numbers). Copy it to Nebula's mods folder and turn it on.${leftOut(built.left)}${built.brought ? ' It holds files of your Galaxy 2 disc: keep it to yourself.' : ''}` };
       }
       const { name, data } = lib(g).file(project, kind), dir = free(n => path.join(exports, `${slug(project.name)}${n}`));
       fs.mkdirSync(dir);
@@ -81,7 +84,8 @@ function createApp(config) {
       if (g !== 'galaxy') throw new Error('Play Sunshine levels from the launcher itself: export the level file here and import it there.');
       const project = checked(g, input), galaxy = lib(g);
       if (!galaxy.isGalaxy(project.base)) throw new Error('A zone is part of a galaxy: open the galaxy it is in to play it.');
-      return play({ id: modId(project.name), install: config.nebulaInstall, pak: config.nebulaPak, root: path.join(config.home, 'play'), build: folder => galaxy.buildMod(project, folder, { code, play: { stage: project.base, scenario: Number.isInteger(scenario) && scenario > 0 ? scenario : 1 } }) });
+      const started = await play({ id: modId(project.name), install: config.nebulaInstall, pak: config.nebulaPak, importer: path.join(config.home, 'importer.exe'), library: config.library, root: path.join(config.home, 'play'), build: folder => galaxy.buildMod(project, folder, { code, play: { stage: project.base, scenario: Number.isInteger(scenario) && scenario > 0 ? scenario : 1 } }) });
+      return { ...started, message: started.message + leftOut(started.left) };
     },
   };
 

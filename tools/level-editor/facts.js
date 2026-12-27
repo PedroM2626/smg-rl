@@ -40,6 +40,8 @@ function objects(source, install) {
     const folder = path.relative(include, file).split(path.sep)[0];
     for (const [, name] of fs.readFileSync(file, 'latin1').matchAll(/^\s*class (\w+)\s*(?::|\{|final)/gm)) folders[name] ||= folder;
   }
+  // how each area is made: a box standing on its place, or around it
+  const forms = Object.fromEntries([...fs.readFileSync(path.join(source, 'native/petari/src/Game/NameObj/NameObjFactory.cpp'), 'latin1').matchAll(/"(\w+)",\s*create(\w+)<\s*\w+\s*>/g)].map(m => [m[1], m[2]]));
   const args = new Map(Object.entries(facts.placement_args)), out = {};
   for (const { name, class: type } of facts.factory) {
     const named = {};
@@ -47,7 +49,7 @@ function objects(source, install) {
       const field = (read.target || read.local || '').split(/[.>]/).pop().replace(/^m_?(?=[A-Z])/, '');
       if (field) named[read.field] ||= { label: field, type: read.type };
     }
-    out[name.toLowerCase()] ||= { name, class: type, folder: folders[type] || '', args: named };
+    out[name.toLowerCase()] ||= { name, class: type, folder: folders[type] || '', form: forms[name] || '', args: named };
   }
   return out;
 }
@@ -61,6 +63,6 @@ function build({ source, install, tables, stageNames }) {
   for (const buffer of tables) { try { for (const c of bcsv(buffer).columns) wanted.add(parseInt(c.hash, 16)); } catch (_) { /* not a table */ } }
   const { names, offer } = columnNames(source, wanted);
   stageNames.forEach(offer);  // a scenario table has a column for each of its zones
-  return { version: 1, columns: names, unnamed: wanted.size - Object.keys(names).length, keys: keys(source), objects: objects(source, install), physics: physics(source) };
+  return { version: 2, columns: names, unnamed: wanted.size - Object.keys(names).length, keys: keys(source), objects: objects(source, install), physics: physics(source) };
 }
 module.exports = { build };

@@ -48,7 +48,41 @@ function bcsv(buffer, names = {}) {
     const bits = { 4: 16, 5: 8 }[kind] || 32, held = (mask & (2 ** bits - 1)) >>> 0, whole = shift === 0 && held === 2 ** bits - 1;
     return whole ? { min: -(2 ** (bits - 1)), max: 2 ** bits - 1 } : { min: -1, max: held >>> shift };
   };
-  return { columns: columns.map(c => ({ name: c.name, hash: hex(c.hash), type: c.type, ...range(c) })), rows };
+  return { columns: columns.map(c => ({ name: c.name, hash: hex(c.hash), type: c.type, ...range(c), raw: { kind: c.kind, mask: c.mask, offset: c.offset, shift: c.shift } })), rows };
+}
+
+// The bytes of the game's text: the reverse of the decoder, which is all a browser or Node has.
+let encoding = null;
+function encodeText(text) {
+  if (!encoding) {
+    encoding = new Map();
+    const add = bytes => { const c = textDecoder.decode(Uint8Array.from(bytes)); if ([...c].length === 1 && c !== '\ufffd' && !encoding.has(c)) encoding.set(c, bytes); };
+    for (let i = 0; i < 256; i++) add([i]);
+    for (let a = 0x81; a <= 0xfc; a++) if (a < 0xa0 || a > 0xdf) for (let b = 0x40; b <= 0xfc; b++) add([a, b]);
+  }
+  return Buffer.from([...String(text)].flatMap(c => { const bytes = encoding.get(c); if (!bytes) throw new Error(`The game's text has no letter ${c}.`); return bytes; }));
+}
+
+// The table `bcsv` read, as the game's bytes again, with its rows as they are now.
+const WIDTH = [4, 32, 4, 4, 2, 1, 4];
+function writeBcsv({ columns, rows }) {
+  const size = Math.ceil(Math.max(4, ...columns.map(c => c.raw.offset + WIDTH[c.raw.kind])) / 4) * 4, data = 16 + columns.length * 12;
+  const out = Buffer.alloc(data + rows.length * size), strings = [], places = new Map();
+  let used = 0;
+  [rows.length, columns.length, data, size].forEach((v, i) => out.writeUInt32BE(v, i * 4));
+  columns.forEach(({ hash: id, raw }, i) => { const at = 16 + i * 12; out.writeUInt32BE(parseInt(id, 16), at); out.writeUInt32BE(raw.mask, at + 4); out.writeUInt16BE(raw.offset, at + 8); out[at + 10] = raw.shift; out[at + 11] = raw.kind; });
+  rows.forEach((row, r) => { for (const { name, raw: { kind, mask, offset, shift } } of columns) {
+    const at = data + r * size + offset, value = row[name] ?? (kind === 1 || kind === 6 ? '' : kind === 2 ? 0 : -1), put = Math.trunc(value);
+    if (kind === 1) encodeText(value).copy(out, at, 0, 31);
+    else if (kind === 2) out.writeFloatBE(value, at);
+    else if (kind === 6) {
+      if (!places.has(value)) { const bytes = Buffer.concat([encodeText(value), Buffer.alloc(1)]); places.set(value, used); strings.push(bytes); used += bytes.length; }
+      out.writeUInt32BE(places.get(value), at);
+    } else if (kind === 4) out.writeUInt16BE((out.readUInt16BE(at) | (put << shift) & mask & 0xffff) & 0xffff, at);
+    else if (kind === 5) out[at] |= (put << shift) & mask & 0xff;
+    else out.writeUInt32BE((out.readUInt32BE(at) | (put << shift) & mask) >>> 0, at);
+  } });
+  return Buffer.concat([out, ...strings]);
 }
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -104,4 +138,4 @@ function toLocal(zone, t) {
   return { position: apply(m, t.position.map((v, i) => v - zone.position[i])), rotation: angles(product(m, matrix(t.rotation))), scale: [...t.scale] };
 }
 
-module.exports = { bcsv, kcl, hash, hex, matrix, angles, apply, product, transpose, toWorld, toLocal };
+module.exports = { bcsv, writeBcsv, kcl, hash, hex, matrix, angles, apply, product, transpose, toWorld, toLocal };
