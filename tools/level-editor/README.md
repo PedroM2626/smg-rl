@@ -1,9 +1,10 @@
-# Level editor for Super Mario Galaxy and Super Mario Sunshine
+# Level editor for Super Mario Galaxy, Sunshine, 64 and 64 DS
 
-One editor for both games, in the browser, on this computer only. Its screen is the World editor of
+One editor for these games, in the browser, on this computer only. Its screen is the World editor of
 [sms-launcher](https://github.com/chasem-dev/sms-launcher) (MIT), read from a local checkout. This folder adds
 the Galaxy side: it reads the original stages, and turns changes into a mod of table patches for the native port
 [Nebula](https://github.com/keepvaibin/nebula). No game file is changed, and a mod of a Galaxy 1 stage holds none.
+The other games are played as they are, in an emulator, from your own disc or cartridge. The buttons on top choose the game.
 
 Open it with `level-editor.bat`, or `node tools/level-editor/server.js` and http://127.0.0.1:8765.
 
@@ -39,6 +40,35 @@ catalog. They are played by Galaxy 1's engine: on Export and Play the stage is w
 - Play converts each new model once, several at a time, and keeps it in `library`. The first start of a big stage can
   take a minute; later ones a few seconds.
 
+## Super Mario Sunshine
+
+Play opens the stage in Dolphin: your disc, with the edited stage in place of its own and a start that goes straight to
+it, after the logos. The disc is not changed, and Dolphin runs with a folder of its own (your buttons and picture settings
+are copied to it once), so your saves and settings are not touched.
+
+## Super Mario 64
+
+The American cartridge, in `.z64` order. Its 45 areas, with their objects, coins, trees and signs, can be changed: place,
+direction, the four parameters, and the stars an object is there for. Play starts Mario in the area, on the star chosen
+under Star, in Mupen64Plus with a folder and saves of its own. Export > Whole ROM writes a cartridge that starts as usual.
+
+- An object needs its model loaded in the course; the Object library says in which courses that is.
+- Things of the course's list of small objects, and those written in its ground, only stand upright.
+- With `sm64Source`, a checkout of the game's decompilation, objects have names; without it, numbers. Names are used only
+  when they agree with the cartridge. Nothing of it is kept here.
+
+## Super Mario 64 DS
+
+The American cartridge, revision 1. All its 52 stages, test maps and versus maps included: place, direction, parameters,
+and the star an object is there for. Models are found by following the game's own code. Play opens the stage in DeSmuME
+with Mario, Luigi, Wario or Yoshi, as chosen under Play as.
+
+- An object needs its code loaded in the stage; the Object library says in which stages that is.
+- Objects only hold the way they face. Simple ones (coins, trees and such) not even that.
+- A stage has room for a certain number of new objects. Tall, Tall Mountain and the last fight with Bowser have none left:
+  there, a new object takes the place of a deleted one of the same list. The editor says so when it does not fit.
+- Doors, exits and paths are not shown, and stay as they are.
+
 ## Several games in one course
 
 Not here: each stage is played by its own game, so stages of different games cannot follow one another.
@@ -52,7 +82,14 @@ Needs Node 22 or later. `.local/level-editor/settings.json` (all optional but th
   "galaxyFiles": "folder with the StageData and ObjectData extracted from your own disc",
   "galaxy2Files": "the same two folders of Galaxy 2",
   "library": "folder for converted Galaxy 2 models, .local/level-editor/library",
-  "sunshineDisc": "your own Super Mario Sunshine disc image",
+  "sunshineDisc": "your own Super Mario Sunshine disc image, as an ISO",
+  "dolphin": "your Dolphin.exe",
+  "dolphinFolder": "Dolphin's own folder, for your buttons: its usual place",
+  "sm64Rom": "your own Super Mario 64 (USA), .z64",
+  "sm64Source": "a checkout of its decompilation, for names",
+  "mupen64plus": "your mupen64plus-ui-console.exe",
+  "sm64dsRom": "your own Super Mario 64 DS (USA, Rev 1), .nds",
+  "desmume": "your DeSmuME.exe",
   "launcher": ".local/sms-launcher-src",
   "nebulaSource": ".local/nebula-release-src",
   "nebulaInstall": ".local/nebula-portable/versions/2.0.0",
@@ -82,16 +119,25 @@ mods folder; one that has code must be allowed on Nebula's Mods page.
 - Luigi's own physics stay as they are.
 - 52 table columns whose names are not known are shown nowhere and left as they are.
 - Sunshine: tested with the European disc as an ISO (a compressed `.rvz` must be converted first, with Dolphin). All 108
-  stages open, and each exports with one moved object changed in `scene.bin` alone. The exported files were not played.
-  Play, custom levels, and imported pictures and models are only in the launcher, whose game needs the North American disc.
+  stages were opened in the game with one object moved. Objects added to Bianco Hills were seen in it. Play on discs of
+  other regions was not tried. Custom levels, and imported pictures and models, are only in the launcher.
+- Super Mario 64: all 45 areas were opened in the game. Objects added, moved and removed were seen in Bob-omb Battlefield.
+- Super Mario 64 DS: all 52 stages were opened in the game with an edit; in the two without room, a new object took a
+  deleted one's place. Each of the four characters was tried. Objects added and removed were seen in Bob-omb Battlefield.
+- For both, an exported ROM was seen to start as usual; its course was not walked to from there. Not every kind of object
+  was added to every stage: play after adding one.
 
 ## How it fits together
 
 `server.js` answers the calls the screen makes (`window.sms.world*` in the launcher, `public/shim.js` here) from
-`galaxy.js` or `sunshine.js`. `page.js` takes the launcher's page and makes a dozen named changes to its script as it is
+`galaxy.js`, `sunshine.js`, `sm64.js` or `sm64ds.js`. `page.js` takes the launcher's page and makes a dozen named changes to its script as it is
 served; a launcher update that changes one of those lines stops with that line's text. `formats.js` reads BCSV tables
 and KCL collision. `facts.js` learns names from the Nebula source and install into a local cache. `native/editor_mod.c`
 is the mod code. `galaxy2.js` turns Galaxy 2's stages into Galaxy 1's form; `native/importer.c`, `overlay.js` and `pak.js`
 stand before Nebula's converter while Play runs, in a folder of links to the install, which is not changed. Checked against sms-launcher `7a60e42` and Nebula 2.0.0.
 
-Tests: `node --test tools/level-editor/test/editor.test.js` (made-up stages, no game files).
+`n64.js`, `nds.js` and `bmd.js` read those cartridges' files, and `mesh.js` puts their models in the page's form.
+`dolphin.js` and `emulator.js` start the emulators.
+
+Tests: `node --test tools/level-editor/test/editor.test.js tools/level-editor/test/cartridges.test.js` (made-up stages and
+cartridges, no game files).

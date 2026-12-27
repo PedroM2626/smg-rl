@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 class Sunshine {
   constructor({ launcher, disc, cache }) {
     const from = name => require(path.join(launcher, 'src', name));
-    this.world = from('world.js'); this.stage = from('world-stage.js'); this.scene = from('scene-bin.js'); this.pictures = () => from('texture-image.js');
+    this.world = from('world.js'); this.stage = from('world-stage.js'); this.scene = from('scene-bin.js'); this.disc = from('disc.js'); this.pictures = () => from('texture-image.js');
     this.library = new this.world.Library(disc);
     this.cache = cache;
   }
@@ -50,6 +50,18 @@ class Sunshine {
     if (kind === 'collision') return { name: 'map.col', data: world.buildCollision(library, project) };
     if (kind === 'model') return { name: 'map.bmd', data: world.buildModel(library, project) || library.files(project.base).get('map/map/map.bmd') };
     throw new Error('Install custom levels and play them from the launcher itself: here, export the stage archive or the level file.');
+  }
+  // What dolphin.js needs to start an edited stage; the disc's table names one area and episode for each.
+  playable(input) {
+    const project = this.clean(input), at = this.world.stageStart(this.library, project.base);
+    if (!at) throw new Error(`The game's own table of stages does not name ${project.base}: it cannot be started.`);
+    const { Disc } = this.disc, disc = new Disc(this.library.rom);
+    try {
+      const head = disc.read(0x420, 4).readUInt32BE(0), sizes = disc.read(head, 0x100);
+      let end = 0x100;
+      for (let i = 0; i < 18; i++) end = Math.max(end, sizes.readUInt32BE(i * 4) + sizes.readUInt32BE(144 + i * 4));
+      return { disc: this.library.rom, gameId: this.library.gameId, scene: project.base, ...at, dol: disc.read(head, end), data: this.world.buildArchive(this.library, project).data };
+    } finally { disc.close(); }
   }
 }
 module.exports = { Sunshine };

@@ -1,7 +1,7 @@
 // What Galaxy adds to the World editor: an object's properties, the star and Show filters, every game table,
 // and Mario's physics. All of it is kept in the level (edits[id].values, tables, physics), so undo covers it.
 (() => {
-  const $ = id => document.getElementById(id), galaxy = window.sms.game === 'galaxy';
+  const $ = id => document.getElementById(id), galaxy = window.sms.game === 'galaxy', plain = window.sms.game !== 'sunshine';  // plain: a game whose levels are places and values of its own objects
   const make = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
   const editor = () => window.smsEditor;
   let star = 0, shownFor = null, starsOf = null;
@@ -10,6 +10,7 @@
 
   const kindOf = o => o.table === 'rail' ? 'rails' : /^(areaobjinfo|cameracubeinfo)$/.test(o.table) || o.table === 'planetobjinfo' && !o.model ? 'areas' : /^(soundinfo|demoobjinfo|debugmoveinfo)$/.test(o.table) ? 'sounds' : o.category === 'decorations' && o.fixed ? 'sky' : null;
   function hides(object) {
+    if (plain && !galaxy) return Boolean(star && object.stars !== undefined && !(object.stars >> star - 1 & 1));
     if (!galaxy || object.added || !object.table) return false;
     if (kindOf(object) && !show[kindOf(object)]) return true;
     const scenario = star && editor()?.level?.scenarios.find(s => s.number === star);
@@ -28,9 +29,9 @@
     return [deg(Math.atan2(u[2], z[2])), deg(Math.asin(Math.max(-1, Math.min(1, -x[2])))), deg(Math.atan2(x[1], x[0]))];
   }
   const carried = (object, project) => {
-    if (!galaxy) return {};
+    if (!plain) return {};
     const values = object.added ? object.values : project.edits[object.id]?.values, layer = object.layer;
-    return { ...values && { values: { ...values } }, ...layer && object.zone === 0 | object.added && { layer }, table: object.table };
+    return { ...values && { values: { ...values } }, ...galaxy && { ...layer && object.zone === 0 | object.added && { layer }, table: object.table } };
   };
 
   // One value's input: checks what is typed against the column's type, then hands it over.
@@ -92,7 +93,7 @@
     if (!level || starsOf === level) return;
     starsOf = level;
     star = 0;
-    $('gx-star').replaceChildren(new Option('Every layer', '0'), ...level.scenarios.map(s => new Option(`Star ${s.number}${s.name ? ` · ${s.name}` : ''}`, String(s.number))));
+    $('gx-star').replaceChildren(new Option(galaxy ? 'Every layer' : 'Every star', '0'), ...level.scenarios.map(s => new Option(`Star ${s.number}${s.name ? ` · ${s.name}` : ''}`, String(s.number))));
     $('gx-star').disabled = !level.scenarios.length;
   }
   $('gx-star').addEventListener('change', event => { star = Number(event.target.value); editor().refresh(); });
@@ -101,7 +102,7 @@
     check.addEventListener('change', () => { show[key] = check.checked; editor().refresh(); });
     return make('label', { className: 'world-check' }, check, make('span', { textContent: label }));
   }));
-  function inspect() { if (galaxy) queueMicrotask(() => { renderStars(); renderProperties(); }); }
+  function inspect() { if (plain) queueMicrotask(() => { renderStars(); renderProperties(); }); }
 
   // --- Tables and physics ---
   const dialog = $('gx-dialog'), list = $('gx-dialog-list'), main = $('gx-dialog-main'), search = $('gx-dialog-search');
@@ -169,5 +170,5 @@
     onSearch('');
   });
 
-  window.smsGalaxy = { hides, standing, carried, inspect, star: () => star };
+  window.smsGalaxy = { plain, hides, standing, carried, inspect, star: () => star };
 })();

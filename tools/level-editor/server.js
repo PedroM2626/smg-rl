@@ -5,13 +5,14 @@ const { encode } = require('./public/wire.js');
 const { page, editorScript } = require('./page');
 const { Galaxy, modId } = require('./galaxy');
 const { play } = require('./play');
+const dolphin = require('./dolphin'), emulator = require('./emulator');
 
 const ROOT = path.resolve(__dirname, '../..'), LOCAL = path.join(ROOT, '.local');
 function settings() {
   const home = path.join(LOCAL, 'level-editor'), file = path.join(home, 'settings.json');
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw new Error(`${file}: ${error.message}`); }
-  return { home, port: 8765, launcher: path.join(LOCAL, 'sms-launcher-src'), galaxyFiles: '', galaxy2Files: '', library: path.join(home, 'library'), sunshineDisc: '', nebulaSource: path.join(LOCAL, 'nebula-release-src'),
+  return { home, port: 8765, launcher: path.join(LOCAL, 'sms-launcher-src'), galaxyFiles: '', galaxy2Files: '', library: path.join(home, 'library'), sunshineDisc: '', dolphin: '', dolphinFolder: path.join(process.env.APPDATA || home, 'Dolphin Emulator'), sm64Rom: '', sm64Source: '', mupen64plus: '', sm64dsRom: '', desmume: '', nebulaSource: path.join(LOCAL, 'nebula-release-src'),
     nebulaInstall: path.join(LOCAL, 'nebula-portable/versions/2.0.0'), nebulaPak: path.join(LOCAL, 'nebula-portable/content/game.pak'), ...saved };
 }
 
@@ -26,6 +27,8 @@ function createApp(config) {
   const open = {
     galaxy: () => { if (!config.galaxyFiles) throw new Error('Set galaxyFiles in .local/level-editor/settings.json to the folder with the extracted StageData and ObjectData.'); return new Galaxy({ launcher: config.launcher, files: config.galaxyFiles, files2: config.galaxy2Files, nebulaSource: config.nebulaSource, nebulaInstall: config.nebulaInstall, cache }); },
     sunshine: () => { if (!config.sunshineDisc) throw new Error('Set sunshineDisc in .local/level-editor/settings.json to your Super Mario Sunshine disc image.'); const { Sunshine } = require('./sunshine'); fs.mkdirSync(cache, { recursive: true }); return new Sunshine({ launcher: config.launcher, disc: config.sunshineDisc, cache }); },
+    sm64: () => { if (!config.sm64Rom) throw new Error('Set sm64Rom in .local/level-editor/settings.json to your own Super Mario 64 ROM.'); const { Sm64 } = require('./sm64'); return new Sm64({ rom: config.sm64Rom, source: config.sm64Source }); },
+    sm64ds: () => { if (!config.sm64dsRom) throw new Error('Set sm64dsRom in .local/level-editor/settings.json to your own Super Mario 64 DS ROM.'); const { Sm64ds } = require('./sm64ds'); return new Sm64ds({ rom: config.sm64dsRom }); },
   };
   const lib = game => games[game] ||= open[game]();
   const code = path.join(config.home, 'editor_mod.dll');
@@ -33,7 +36,7 @@ function createApp(config) {
   const levelFile = (game, file) => { const at = path.resolve(String(file || '')); if (path.dirname(at) !== path.resolve(levelsDir(game)) || !at.endsWith('.json')) throw new Error('That level is not in the editor\'s folder.'); return at; };
   const checked = (game, input) => {
     if (!input || input.format !== 'sms-world') throw new Error('This is not a level of this editor.');
-    if ((input.game || 'sunshine') !== game) throw new Error(`This level is for Super Mario ${input.game === 'galaxy' ? 'Galaxy' : 'Sunshine'}.`);
+    if ((input.game || 'sunshine') !== game) throw new Error(`This level is for Super Mario ${{ galaxy: 'Galaxy', sm64: '64', sm64ds: '64 DS' }[input.game] || 'Sunshine'}.`);
     if (game === 'sunshine') return lib(game).clean(input);
     lib(game).known(input.base);
     return { ...input, name: String(input.name || 'My level').slice(0, 60) };
@@ -41,12 +44,12 @@ function createApp(config) {
 
   // What the page may ask for, by game: the launcher's own calls, and Galaxy's tables and physics.
   const calls = {
-    games: () => ({ galaxy: Boolean(config.galaxyFiles), sunshine: Boolean(config.sunshineDisc) }),
+    games: () => ({ galaxy: Boolean(config.galaxyFiles), sunshine: Boolean(config.sunshineDisc), sm64: Boolean(config.sm64Rom), sm64ds: Boolean(config.sm64dsRom) }),
     levels: g => lib(g).levels(), catalog: g => lib(g).catalog(), load: (g, scene) => lib(g).load(scene), model: (g, ref) => lib(g).model(ref),
-    budget: (g, p, episode) => g === 'galaxy' ? {} : lib(g).budget(p, episode),
-    textures: (g, base, list) => g === 'galaxy' ? [] : lib(g).textures(base, list), models: (g, base, list) => g === 'galaxy' ? [] : lib(g).models(base, list),
-    retexturable: (g, ref) => g === 'galaxy' ? [] : lib(g).retexturable(ref), stagePlan: (g, p) => g === 'galaxy' ? { room: null, stages: [] } : lib(g).stagePlan(p),
-    properties: (g, id) => lib('galaxy').properties(id), tableList: (g, scene) => lib('galaxy').tableList(scene), table: (g, at) => lib('galaxy').gameTable(at), physics: () => lib('galaxy').facts.physics,
+    budget: (g, p, episode) => g !== 'sunshine' ? {} : lib(g).budget(p, episode),
+    textures: (g, base, list) => g !== 'sunshine' ? [] : lib(g).textures(base, list), models: (g, base, list) => g !== 'sunshine' ? [] : lib(g).models(base, list),
+    retexturable: (g, ref) => g !== 'sunshine' ? [] : lib(g).retexturable(ref), stagePlan: (g, p) => g !== 'sunshine' ? { room: null, stages: [] } : lib(g).stagePlan(p),
+    properties: (g, id) => lib(g).properties(id), tableList: (g, scene) => lib('galaxy').tableList(scene), table: (g, at) => lib('galaxy').gameTable(at), physics: () => lib('galaxy').facts.physics,
     save(g, input) {
       const { file: _, ...project } = checked(g, input);
       fs.mkdirSync(levelsDir(g), { recursive: true });
@@ -80,8 +83,12 @@ function createApp(config) {
       fs.writeFileSync(path.join(dir, name), data);
       return { file: path.join(dir, name), message: `Exported ${path.join(dir, name)}` };
     },
-    async play(g, input, scenario) {
-      if (g !== 'galaxy') throw new Error('Play Sunshine levels from the launcher itself: export the level file here and import it there.');
+    async play(g, input, scenario, character) {
+      if (g === 'sunshine') return dolphin.play({ dolphin: config.dolphin, owner: config.dolphinFolder, root: path.join(config.home, 'play-sunshine'), ...lib(g).playable(checked(g, input)) });
+      if (g === 'sm64' || g === 'sm64ds') {
+        const program = g === 'sm64' ? config.mupen64plus : config.desmume, rom = lib(g).build(checked(g, input), { play: { star: scenario, character } });
+        return emulator[g === 'sm64' ? 'playN64' : 'playDs']({ program, root: path.join(config.home, `play-${g}`), rom });
+      }
       const project = checked(g, input), galaxy = lib(g);
       if (!galaxy.isGalaxy(project.base)) throw new Error('A zone is part of a galaxy: open the galaxy it is in to play it.');
       const started = await play({ id: modId(project.name), install: config.nebulaInstall, pak: config.nebulaPak, importer: path.join(config.home, 'importer.exe'), library: config.library, root: path.join(config.home, 'play'), build: folder => galaxy.buildMod(project, folder, { code, play: { stage: project.base, scenario: Number.isInteger(scenario) && scenario > 0 ? scenario : 1 } }) });
