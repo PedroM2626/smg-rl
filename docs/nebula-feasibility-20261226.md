@@ -19,7 +19,8 @@ digital twin / high-throughput backend for SMG1 stages in `smg-rl`
 > recorded Dolphin run open loop in Nebula. Section 8 measures 84x84 pictures
 > every 12th frame, inside the Nebula process. Section 9 compares Nebula's
 > pictures with Dolphin's. Section 10 connects Nebula to Python and lets a frozen
-> agent play, section 11 adds fast restarts, and section 12 is the first training.
+> agent play, section 11 adds fast restarts, section 12 is the first training, and section 13
+continues it for two hours.
 
 ## 1. Key architectural findings
 
@@ -205,8 +206,8 @@ vs 1 or 4) made little difference to one process.
 
 ### Next milestones
 
-1. Continue the section 12 training in bounded blocks and measure each one in
-   Dolphin.
+1. Find what stops the agent near 48-54% of the route, then continue the section 13
+   training in bounded blocks, measuring each one in Dolphin.
 2. Reduce the learner's cost per update, which now limits the rate.
 
 ## 7. Open-loop comparison with Dolphin
@@ -593,3 +594,71 @@ there is one update per 4 decisions. An unrelated training job shared the GPU.
 - The Dolphin agent never trained with start delays, which this test uses.
 - All routes are below 30%, so nothing is known about the later areas, where
   Nebula's platforms were out of phase with Dolphin's (section 9).
+
+## 13. Two more hours of training in Nebula
+
+**Result: the same agent went from 5.3% to 41.5% of the route in Dolphin (median of 16
+starts). It still has no star.** The best training attempt reached 61.9%.
+
+### Runs
+
+Same learner, rewards and variation as section 12, resumed with its replay and new
+random delays and noise. The two hours were split by a failure (below).
+
+| Block | Decisions at end | Updates at end | Seconds | End |
+| --- | ---: | ---: | ---: | --- |
+| 1 (section 12) | 117,316 | 28,815 | 1,808 | time budget |
+| 2 | 469,800 | 116,936 | 4,267 | **worker failure**, agent saved |
+| 3 | 658,650 | 164,148 | 2,947 | time budget |
+
+The decisions were played in Nebula and are not added to the Dolphin totals.
+
+### Learning curve in training (with noise and random delays)
+
+| Decisions | Median route | 90th percentile | Best |
+| --- | ---: | ---: | ---: |
+| 150,000-200,000 | 10.9 | 15.2 | 49.3 |
+| 250,000-300,000 | 14.9 | 24.1 | 53.9 |
+| 350,000-400,000 | 22.4 | 44.4 | 55.1 |
+| 500,000-550,000 | 28.4 | 48.2 | 54.7 |
+| 550,000-600,000 | 35.1 | 50.4 | 61.9 |
+| 600,000-650,000 | 47.8 | 53.2 | 58.4 |
+
+### Frozen test
+
+Greedy, no noise, the same 16 start delays as section 12. No run reached the star.
+
+| Agent after | Nebula median | Nebula best | Dolphin median | Dolphin mean | Dolphin best |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Block 1 | 10.1% | 15.2% | 5.3% | 6.7% | 12.5% |
+| Block 2 | 27.4% | 53.8% | 25.3% | 28.1% | 50.5% |
+| Block 3 | 48.1% | 53.8% | **41.5%** | **35.2%** | **53.2%** |
+
+- Dolphin stays less regular: 2 of the 16 starts ended below 10% after block 3 (4 of
+  16 after block 2), against none in Nebula.
+- Many runs end between 48% and 54% of the route in both programs. The cause was not
+  studied.
+- These 16 starts were reused after every block. They were not used to choose
+  anything, but new starts are needed for a final measure.
+
+### The failure and its fixes
+
+Block 2 stopped after 71 minutes. Two faults in the local bridge met:
+
+1. The first 1-Up Mushroom that a process picks up, near 54% of the route, stops play
+   until A is pressed. The bridge took the pause for a death, and the next restart did
+   not answer. It now presses A, and play goes on after 42 frames.
+2. The recovery opened a new Nebula before the old one had closed. It now waits for the
+   old process and tries again if needed. A restart also counts only when Mario stands
+   at the start.
+
+Killed and frozen processes both recovered in tests, and 15 of 16 frozen runs were
+identical with the old and new bridge (the same repeatability as before). In blocks 1
+and 2, 1 of 8,118 episodes had this false death and none began at a wrong place. Block
+3 had neither in 1,268 episodes.
+
+### What this does not show
+
+- One seed, and no Dolphin run of the same length and settings to compare with.
+- Nothing past 62% of the route has been played, so later differences between the two
+  programs are still unknown.
