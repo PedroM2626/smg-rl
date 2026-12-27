@@ -50,6 +50,9 @@ mods folder; one that has code must be allowed on Nebula's Mods page.
 - Objects are added to the open stage itself, not inside one of its zones.
 - Some kinds cannot stand on their own: they need a rail, a map part, a group or another object, and the game may
   close when they are placed without it. The catalog warns about rails and map parts only. Play after adding one.
+  In a sample of 94 kinds with neither, added to Good Egg Galaxy, 85 loaded and 9 closed the game: GhostPlayer,
+  LavaShellTower, MiniKoopaBattleVs1Galaxy, MiniSandClockGalaxy, MiniEggStarGalaxy, BossKameck2,
+  UFOSandObstacleBEffect, Balloonfish and KaninaRed. The other kinds were not tried one by one.
 - Placing on the ground uses the stage as it was loaded: planets moved since then are felt after opening it again.
 - Planets, map parts and sky are moved with the arrows, not by dragging them, so a click does not shift the ground.
 - Models, textures, collision shapes, sounds and new galaxies are not edited. Nor are game texts.
