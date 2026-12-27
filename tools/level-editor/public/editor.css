@@ -1,0 +1,50 @@
+/* On top of the launcher's style.css: the page around its World editor, and Galaxy's own panels. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { display: flex; flex-direction: column; background: #0a3045; }
+main { flex: 1; min-height: 0; padding: 0 10px 10px; }
+.gx-header { display: flex; align-items: center; gap: 16px; padding: 8px 16px; color: #fff; }
+.gx-games { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: #0003; }
+.gx-games button { padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: #cfe3ea; cursor: pointer; }
+.gx-games button.active { background: #ffc75a; color: #17343d; font-weight: 700; }
+.gx-games button:disabled { opacity: .45; cursor: not-allowed; }
+.gx-tools { display: flex; align-items: center; gap: 6px; }
+.gx-tools #gx-star { max-width: 170px; }
+#gx-show-menu { padding: 10px 14px; }
+html:not([data-game="galaxy"]) .gx-only { display: none !important; }
+/* Sunshine's own: painting, building, episodes, the budget, FLUDD */
+html[data-game="galaxy"] :is(.world-tools, #world-episode-row, #world-part-row, #world-level-panel, #world-own-panel, #world-budget, #world-retexture, #world-obj-name-row,
+  #world-inspector-empty > .world-check, #world-inspector-empty > .world-field, #world-inspector-empty > .world-switch, [data-world-export]:not([data-world-export="mod"], [data-world-export="project"]), .world-menu-import + .world-menu-import) { display: none !important; }
+#gx-properties h3 { margin: 12px 0 6px; font-size: 13px; }
+#gx-properties details { margin-top: 8px; }
+#gx-properties summary { cursor: pointer; color: #45656f; font-size: 12px; }
+.gx-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; font-size: 12px; }
+.gx-row > span { min-width: 0; overflow-wrap: anywhere; }
+.gx-row small { color: #7b939a; }
+.gx-row input { width: 92px; flex: none; }
+:is(.gx-row, .gx-grid) input { padding: 4px 6px; border: 1px solid #cfdedf; border-radius: 6px; background: #fff; color: #17343d; font: inherit; }
+:is(.gx-row, .gx-grid) input:disabled { background: #eef3f3; color: #6f868d; }
+input.gx-changed, .gx-table.gx-changed { border-color: #1f7fd0 !important; background: #e3f1fd !important; color: #0c4a80 !important; }
+#gx-dialog { width: min(1200px, 94vw); height: 86vh; padding: 0; border: 0; border-radius: 14px; background: #f8faf9; color: #17343d; }
+#gx-dialog[open] { display: flex; flex-direction: column; }
+#gx-dialog::backdrop { background: #04182499; }
+.gx-dialog-head { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid #d8e6e6; }
+.gx-dialog-head h2 { margin: 0; font-size: 17px; white-space: nowrap; }
+.gx-dialog-head input { flex: 1; }
+.gx-dialog-body { display: flex; flex: 1; min-height: 0; }
+#gx-dialog-list { width: 270px; flex: none; overflow: auto; padding: 12px; border-right: 1px solid #d8e6e6; }
+#gx-dialog-list h3 { margin: 12px 0 4px; font-size: 12px; color: #45656f; }
+#gx-dialog-main { flex: 1; min-width: 0; overflow: auto; padding: 14px; }
+.gx-table { display: block; white-space: normal; width: 100%; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.gx-table:hover { background: #e8f0f0; }
+.gx-table.active { background: #17343d; color: #fff; }
+.gx-table-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; overflow-wrap: anywhere; }
+.gx-grid { overflow: auto; }
+.gx-grid table { border-collapse: collapse; font-size: 12px; }
+.gx-grid :is(th, td) { padding: 3px 5px; border-bottom: 1px solid #e2ebeb; text-align: left; white-space: nowrap; }
+.gx-physics { columns: 2 380px; column-gap: 28px; }
+.gx-physics .gx-row { break-inside: avoid; padding-bottom: 4px; border-bottom: 1px solid #e6eeee; }
+.gx-values { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 250px; }
+.gx-physics input { width: 54px; }
+html[data-game="galaxy"] .world-toolbar { flex-wrap: wrap; height: auto; row-gap: 6px; }
+html[data-game="galaxy"] .world-toolbar-spacer { flex: 1 1 0; }
+html[data-game="galaxy"] #world-undo { margin-left: auto; }
